@@ -2,6 +2,7 @@
 // mid-titration doesn't empty the burette.
 
 import { create } from "zustand";
+import { Titre, readBurette } from "./titres";
 
 /** A class burette. */
 export const BURETTE_CAPACITY = 50;
@@ -21,6 +22,10 @@ export interface TitrationState {
   indicator: string | null;
   /** cm³ run in from the burette; the flask is swirled as it goes, so it is always mixed. */
   added: number;
+  /** The burette's reading before this titration, cm³ (0 unless refilled for the next titration). */
+  startReading: number;
+  /** The titres recorded so far: the first is the rough one. */
+  titres: Titre[];
   tapOpen: boolean;
   /** cm³ per second with the tap open. */
   tapRate: number;
@@ -38,10 +43,17 @@ export interface TitrationState {
   removeReading(index: number): void;
   /** Refill the burette and start again with the same solutions. */
   reset(): void;
+  /** Write this titration's readings into the titres table. */
+  recordTitre(): void;
+  /** A fresh flask, and the burette refilled to a reading near zero, as at the bench. */
+  nextTitration(): void;
+  removeTitre(index: number): void;
+  clearTitres(): void;
 }
 
 const FRESH = {
   added: 0,
+  startReading: 0,
   tapOpen: false,
   readings: [] as Reading[],
   drops: 0,
@@ -57,12 +69,14 @@ export const useTitration = create<TitrationState>((set, get) => ({
   tapRate: 1,
   hideFlaskConcentration: false,
   showWholeCurve: false,
+  titres: [],
   ...FRESH,
 
   set: (patch) => set(patch),
   add: (volume) => {
-    const { added } = get();
-    const next = Math.min(BURETTE_CAPACITY, added + Math.max(0, volume));
+    const { added, startReading } = get();
+    // The burette runs dry at its last graduation, however full it was filled.
+    const next = Math.min(BURETTE_CAPACITY - startReading, added + Math.max(0, volume));
     if (next === added) {
       set({ tapOpen: false });
       return;
@@ -70,7 +84,7 @@ export const useTitration = create<TitrationState>((set, get) => ({
     set({
       added: next,
       drops: get().drops + 1,
-      tapOpen: next >= BURETTE_CAPACITY ? false : get().tapOpen,
+      tapOpen: next >= BURETTE_CAPACITY - startReading ? false : get().tapOpen,
     });
   },
   swap: () => {
@@ -86,4 +100,16 @@ export const useTitration = create<TitrationState>((set, get) => ({
   record: (pH) => set({ readings: [...get().readings, { volume: get().added, pH }] }),
   removeReading: (index) => set({ readings: get().readings.filter((_, i) => i !== index) }),
   reset: () => set({ ...FRESH }),
+  recordTitre: () => {
+    const { added, startReading, titres } = get();
+    if (added <= 0) return;
+    set({ titres: [...titres, { initial: readBurette(startReading), final: readBurette(startReading + added) }], tapOpen: false });
+  },
+  nextTitration: () => {
+    // Filled to just below the zero mark: somewhere from 0,00 to 1,50 cm³, read to 0,05.
+    const startReading = readBurette(Math.random() * 1.5);
+    set({ ...FRESH, startReading, readings: [] });
+  },
+  removeTitre: (index) => set({ titres: get().titres.filter((_, i) => i !== index) }),
+  clearTitres: () => set({ titres: [] }),
 }));

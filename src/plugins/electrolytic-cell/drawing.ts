@@ -22,7 +22,10 @@ import {
   timeText,
   ANODE_MASS,
   GONE,
+  indicatorReading,
+  meltOf,
 } from "./electrolysis";
+import { indicatorColour, mixColours } from "../titration/chemistry";
 
 /** The picture's own coordinates; a canvas scales them to its size. */
 export const SCENE_W = 1000;
@@ -85,6 +88,10 @@ export interface Scene {
   sludge: number;
   /** A metal made liquid in a melt: sodium floats, lead sinks. */
   liquidMetal: { grams: number; colour: string; sinks: boolean } | null;
+  /** Universal indicator's colours: the solution, and round each electrode. */
+  indicator: { bulk: string; anode: string; cathode: string } | null;
+  /** The supply's pd, when it is set by its voltage. */
+  volts: string | null;
   /** What has been made so far, for the corner of the picture. */
   made: string[];
   note: string;
@@ -113,7 +120,7 @@ const TINTS: Record<string, string> = { "Cu²⁺": "#2f86d6", "Ni²⁺": "#3ea35
 
 const GAS_COLOURS: Record<string, string> = { "H₂": "#ffffff", "O₂": "#ffffff", "Cl₂": "#e2f1a6", "Br₂": "#c47a3a" };
 
-const MELT_COLOURS: Record<string, string> = { "nacl-l": "#f4dca6", "pbbr2-l": "#efe0b0" };
+const MELT_COLOURS: Record<string, string> = { "nacl-l": "#f4dca6", "pbbr2-l": "#efe0b0", "zncl2-l": "#f1ece0" };
 
 /** Dots for a concentration: about 16 at 1 mol·dm⁻³, never more than 26, none once it's gone. */
 export function ionCount(concentration: number): number {
@@ -134,7 +141,7 @@ export function buildScene(
   setup: Setup,
   progress: Progress,
   a: Analysis,
-  options: { showAnswers: boolean; running: boolean; amperes: number },
+  options: { showAnswers: boolean; running: boolean; amperes: number; volts?: number },
 ): Scene {
   const el = electrolyteById(setup.electrolyte);
   const molten = el.molten;
@@ -195,16 +202,16 @@ export function buildScene(
     coat: null,
     gas: gasOf("anode"),
     roleLabel: roleWords("anode"),
-    halfReaction: options.showAnswers ? oxidationText(a.anode.couple, molten) : "",
+    halfReaction: options.showAnswers ? oxidationText(a.anode.couple, meltOf(el)) : "",
   };
   const cathode: ElectrodeScene = {
     material: a.cathodeMaterial,
     label: `${a.cathodeMaterial.symbol}(s)${a.cathodeMaterial.shape === "spoon" ? " spoon" : ""}`,
     remaining: 1,
-    coat: !molten && platedColour ? { colour: platedColour, grams: platedGrams } : null,
+    coat: (!molten || el.metalSolid) && platedColour ? { colour: platedColour, grams: platedGrams } : null,
     gas: gasOf("cathode"),
     roleLabel: roleWords("cathode"),
-    halfReaction: options.showAnswers ? reductionText(a.cathode.couple, molten) : "",
+    halfReaction: options.showAnswers ? reductionText(a.cathode.couple, meltOf(el)) : "",
   };
 
   const gasVolume = (role: Role) =>
@@ -221,7 +228,15 @@ export function buildScene(
   if (hazeGas && !setup.collectGas) haze = { colour: GAS_COLOURS[hazeGas.formula], strength: Math.min(1, hazeGas.moles * 40) };
 
   let liquidMetal: Scene["liquidMetal"] = null;
-  if (molten && platedColour) liquidMetal = { grams: platedGrams, colour: platedColour, sinks: !plated.some(([m]) => m === "Na" || m === "K") };
+  if (molten && !el.metalSolid && platedColour) liquidMetal = { grams: platedGrams, colour: platedColour, sinks: !plated.some(([m]) => m === "Na" || m === "K") };
+
+  let indicator: Scene["indicator"] = null;
+  if (setup.indicator && !molten) {
+    const r = indicatorReading(setup, progress);
+    const colour = (pH: number) => indicatorColour("universal", pH) ?? "#7bc96f";
+    // Chlorine bleaches it: the colour round the anode fades towards the pale solution.
+    indicator = { bulk: colour(r.bulk), anode: mixColours(colour(r.anode), "#f4f6f2", r.bleach), cathode: colour(r.cathode) };
+  }
 
   const made: string[] = [];
   if (options.showAnswers && progress.charge > 0) {
@@ -253,7 +268,8 @@ export function buildScene(
     haze,
     ions,
     current: ampsText(options.amperes),
-    flow: options.running && !progress.stopped ? Math.min(1.6, Math.max(0.35, options.amperes / 2)) : 0,
+    // Below the decomposition voltage no current flows, and nothing moves.
+    flow: options.running && !progress.stopped && options.amperes > 0 ? Math.min(1.6, Math.max(0.35, options.amperes / 2)) : 0,
     showAnswers: options.showAnswers,
     electrolyteLabel: molten
       ? `Electrolyte: ${el.formula}(l), molten`
@@ -264,6 +280,8 @@ export function buildScene(
     tubes,
     sludge: Object.values(progress.sludge).reduce((x, y) => x + y, 0),
     liquidMetal,
+    indicator,
+    volts: options.volts === undefined ? null : `${formatFixed(options.volts, 1)} V`,
     made,
     note,
   };
@@ -485,7 +503,7 @@ export class CellAnimator {
     ctx.lineJoin = "round";
     this.drawBeaker(ctx, scene);
     this.drawWires(ctx, scene);
-    this.drawSupply(ctx);
+    this.drawSupply(ctx, scene);
     this.drawMeter(ctx, scene);
     this.drawLabels(ctx, scene);
     ctx.restore();
@@ -511,6 +529,20 @@ export class CellAnimator {
     ctx.clip();
     ctx.fillStyle = scene.molten && scene.tint ? scene.tint : scene.tint ? withAlpha(scene.tint, 0.1 + 0.5 * scene.tintStrength) : "#e9f0f6";
     ctx.fillRect(b.x, b.solutionY, b.w, b.y + b.h - b.solutionY);
+    if (scene.indicator) {
+      // Universal indicator: the solution's colour, and round each electrode what is made there.
+      ctx.fillStyle = withAlpha(scene.indicator.bulk, 0.55);
+      ctx.fillRect(b.x, b.solutionY, b.w, b.y + b.h - b.solutionY);
+      for (const role of ["anode", "cathode"] as const) {
+        const cx = ELECTRODE_X[role];
+        const cloud = ctx.createRadialGradient(cx, 430, 20, cx, 430, 200);
+        cloud.addColorStop(0, withAlpha(scene.indicator[role], 0.85));
+        cloud.addColorStop(0.6, withAlpha(scene.indicator[role], 0.6));
+        cloud.addColorStop(1, withAlpha(scene.indicator[role], 0));
+        ctx.fillStyle = cloud;
+        ctx.fillRect(b.x, b.solutionY, b.w, b.y + b.h - b.solutionY);
+      }
+    }
     if (scene.molten) {
       // The glow of a melt, hotter at the bottom.
       const glow = ctx.createLinearGradient(0, b.solutionY, 0, b.y + b.h);
@@ -757,7 +789,7 @@ export class CellAnimator {
     }
   }
 
-  private drawSupply(ctx: CanvasRenderingContext2D): void {
+  private drawSupply(ctx: CanvasRenderingContext2D, scene: Scene): void {
     const s = SUPPLY;
     ctx.fillStyle = "#f3f5f8";
     ctx.strokeStyle = "#3b4651";
@@ -770,7 +802,10 @@ export class CellAnimator {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = "bold 14px Roboto, 'Segoe UI', sans-serif";
-    ctx.fillText("DC supply", s.x + s.w / 2, s.y + s.h / 2);
+    if (scene.volts) {
+      ctx.fillText("DC supply", s.x + s.w / 2, s.y + s.h / 2 - 9);
+      ctx.fillText(scene.volts, s.x + s.w / 2, s.y + s.h / 2 + 10);
+    } else ctx.fillText("DC supply", s.x + s.w / 2, s.y + s.h / 2);
     // Terminals: + on the anode's side, − on the cathode's.
     for (const [x, sign, colour] of [
       [s.x, "+", "#c0392b"],
