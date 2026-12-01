@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PLUGINS, enabledPlugins, pluginById, togglePluginId } from "./registry";
+import { PLUGINS, TOOL_GROUPS, enabledPlugins, pluginById, togglePluginId, webToolGroups, webTools } from "./registry";
 
 describe("plugin catalogue", () => {
   it("gives every plugin a unique, stable-looking id and the text the UI needs", () => {
@@ -23,6 +23,20 @@ describe("plugin catalogue", () => {
     expect(enabledPlugins([]).length).toBe(0);
     expect(enabledPlugins(["not-a-plugin"]).length).toBe(0);
     expect(enabledPlugins([...ids].reverse()).map((p) => p.id)).toEqual(ids);
+  });
+
+  it("files every tool under a group, keeps each group's tools together, and leaves no group empty on the website", () => {
+    const groups = TOOL_GROUPS.map((g) => g.id);
+    expect(new Set(groups).size).toBe(groups.length);
+    for (const p of PLUGINS) expect(groups).toContain(p.group);
+    // The catalogue runs group by group, in TOOL_GROUPS order, so every list of tools reads the same way.
+    const runs = PLUGINS.map((p) => p.group).filter((g, i, all) => i === 0 || all[i - 1] !== g);
+    expect(runs).toEqual(groups);
+    const web = webToolGroups();
+    expect(web.map((g) => g.id)).toEqual(groups);
+    expect(web.flatMap((g) => g.tools)).toEqual(webTools());
+    expect(web.find((g) => g.id === "classroom")?.tools.map((t) => t.id)).toContain("noise-meter");
+    expect(web.find((g) => g.id === "assessment")?.tools.map((t) => t.id)).toEqual(["graph-paper", "practical-graph", "motion-graph"]);
   });
 
   it("toggles one id at a time without disturbing the rest", () => {

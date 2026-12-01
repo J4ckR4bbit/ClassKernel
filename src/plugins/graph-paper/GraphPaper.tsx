@@ -3,6 +3,7 @@ import { useAppPick } from "../../store/appStore";
 import { savePluginFile } from "../host";
 import { MAX_CANVAS_PX, canvasToPng } from "../png";
 import { formatNumber } from "../numbers";
+import DecimalInput from "../shared/DecimalInput";
 import {
   DEFAULT_GRAPH_PAPER,
   GraphPaperSettings,
@@ -52,24 +53,8 @@ function NumberField({
         <button className="small" disabled={disabled} onClick={() => nudge(-1)} aria-label={`Decrease ${label}`}>
           −
         </button>
-        <input
-          type="number"
-          inputMode="decimal"
-          value={value}
-          min={min}
-          max={max}
-          step={step}
-          disabled={disabled}
-          onChange={(e) => {
-            const n = parseFloat(e.target.value);
-            if (Number.isFinite(n)) onChange(n);
-          }}
-          // A half-typed value is left alone while typing, then pulled into range.
-          onBlur={(e) => {
-            const n = parseFloat(e.target.value);
-            onChange(Number.isFinite(n) ? clamp(n) : min);
-          }}
-        />
+        {/* A half-typed value is left alone while typing, then pulled into range. */}
+        <DecimalInput label={suffix ? `${label} (${suffix})` : label} value={value} min={min} max={max} decimals={decimals} disabled={disabled} onChange={onChange} />
         <button className="small" disabled={disabled} onClick={() => nudge(1)} aria-label={`Increase ${label}`}>
           +
         </button>

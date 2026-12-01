@@ -412,6 +412,24 @@ export default function GeneratorView() {
               />
             </div>
             <div className="row gen-row">
+              <button onClick={openClassView} title="Fill the screen so the class can see it">
+                <Icon name="co_present" size={20} /> Show to class
+              </button>
+            </div>
+            <div className="row gen-row">
+              <button className="small" disabled={busy} onClick={() => void save("apparatus")}>
+                <Icon name="save" size={18} /> Save the generator…
+              </button>
+              <button className="small" disabled={busy} onClick={() => void save("graphs")}>
+                <Icon name="save" size={18} /> Save the graphs…
+              </button>
+            </div>
+            {status && <div className="gen-status muted">{status}</div>}
+          </div>
+
+          <div className="panel">
+            <h3>Compare</h3>
+            <div className="row gen-row">
               <button onClick={compareHalf} disabled={s.samples.length < 2} title="Keep these graphs dashed, halve the speed and turn it again">
                 Compare at half speed
               </button>
@@ -426,21 +444,13 @@ export default function GeneratorView() {
                 </button>
               )}
             </div>
-            {s.held && <p className="muted gen-note">Dashed: the graphs at {s.heldLabel}.</p>}
-            <div className="row gen-row">
-              <button onClick={openClassView} title="Fill the screen so the class can see it">
-                <Icon name="co_present" size={20} /> Show to class
-              </button>
-            </div>
-            <div className="row gen-row">
-              <button className="small" disabled={busy} onClick={() => void save("apparatus")}>
-                <Icon name="save" size={18} /> Save the generator…
-              </button>
-              <button className="small" disabled={busy} onClick={() => void save("graphs")}>
-                <Icon name="save" size={18} /> Save the graphs…
-              </button>
-            </div>
-            {status && <div className="gen-status muted">{status}</div>}
+            <p className="muted gen-note">
+              {s.held
+                ? `Dashed: the graphs at ${s.heldLabel}.`
+                : s.samples.length < 2
+                  ? "Turn it first: then keep its graphs dashed, change something and turn it again."
+                  : "Keep these graphs dashed, change something and turn it again — or halve the speed in one go."}
+            </p>
           </div>
 
           <div className="panel">

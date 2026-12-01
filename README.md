@@ -15,7 +15,7 @@ a folder for your data — ideally inside OneDrive or Google Drive, so it's back
 Once installed, it updates itself when you ask: **Settings → General → Updates → Check for updates**.
 
 The teaching tools (timer, clock, graph makers, block on a slope, collisions, generator, circuit builder, photoelectric effect, reaction rates, galvanic and electrolytic cells, periodic table…) also open in any browser, with nothing
-to install: **[ClassKernel tools](https://j4ckr4bbit.github.io/ClassKernel/)**.
+to install, grouped under Classroom, Assessment tools, Physics and Chemistry: **[ClassKernel tools](https://j4ckr4bbit.github.io/ClassKernel/)**.
 
 ## What it does
 

@@ -37,12 +37,10 @@
 .ti-facts dd { margin: 0; line-height: 1.5; }
 .ti-readings td { padding: 3px 8px; font-variant-numeric: tabular-nums; }
 
-/* The drop falls from the tip to the surface; the stirrer bar spins while stirring. */
+/* The drop falls from the tip to the surface. */
 .ti-drop { animation: ti-fall 0.45s ease-in forwards; }
 @keyframes ti-fall { from { transform: translateY(0); opacity: 1; } 85% { opacity: 1; } to { transform: translateY(var(--ti-fall)); opacity: 0; } }
-.ti-stirbar.spinning { animation: ti-spin 0.3s linear infinite; }
-@keyframes ti-spin { from { transform: rotate(0deg); } to { transform: rotate(180deg); } }
-@media (prefers-reduced-motion: reduce) { .ti-drop, .ti-stirbar.spinning { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ti-drop { animation: none; } }
 
 @media (max-width: 900px) {
   .titration { grid-template-columns: 1fr; overflow-y: auto; }

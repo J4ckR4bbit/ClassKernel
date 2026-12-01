@@ -14,13 +14,16 @@ import "@fontsource/roboto/latin-700.css";
 import "@fontsource/roboto/latin-ext-700.css";
 import "./styles.css";
 
-// Before the first render, so a dark theme never starts with a white flash.
-initTheme();
-if (import.meta.env.MODE !== "tools") installMissingFolderDemo();
-
 // `vite build --mode tools` makes the tools website instead of the app: the
-// same tools with no class data around them (src/tools/ToolsApp.tsx).
-const Root = import.meta.env.MODE === "tools" ? ToolsApp : App;
+// same tools with no class data around them (src/tools/ToolsApp.tsx), always
+// in St Benedict's College's navy and gold.
+const toolsSite = import.meta.env.MODE === "tools";
+
+// Before the first render, so a dark theme never starts with a white flash.
+initTheme(toolsSite ? { palette: "navy" } : undefined);
+if (!toolsSite) installMissingFolderDemo();
+
+const Root = toolsSite ? ToolsApp : App;
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

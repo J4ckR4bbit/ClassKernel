@@ -156,6 +156,20 @@ test("graph tools: graph paper saves a PNG, the plotter takes readings, the moti
   await expect(choice.locator("button").nth(1)).toHaveClass(/\bon\b/);
 });
 
+test("practical graph plotter: an example fills an empty sheet, and Clear empties it again", async ({ page }) => {
+  await enableTools(page, ["practical-graph"]);
+  await openTool(page, "Practical graph plotter");
+  await expect(page.getByRole("button", { name: "Save PNG…" })).toBeDisabled();
+  await page.getByRole("button", { name: "Try an example" }).click();
+  await expect(page.locator("canvas.pg-canvas")).toBeVisible();
+  // Six readings and the spare row under them.
+  await expect(page.getByRole("button", { name: "Remove this reading" })).toHaveCount(7);
+  await expect(page.locator("main tbody tr").first().locator("input").first()).toHaveValue("0,10");
+  await expect(page.getByRole("button", { name: "Save PNG…" })).toBeEnabled();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByRole("button", { name: "Try an example" })).toBeVisible();
+});
+
 test.describe("block on a slope", () => {
   test.beforeEach(async ({ page }) => {
     await enableTools(page, ["slope-simulator"]);
@@ -804,6 +818,28 @@ test("titration: measured additions move the burette and the pH, the indicator t
   // Unknown mode hides the equivalence.
   await page.getByLabel(/Unknown: hide/).check();
   await expect(page.locator(".ti-memo")).toContainText("Hidden");
+});
+
+test("titration: no stirrer to work, and the numbers take the decimal comma", async ({ page }) => {
+  await enableTools(page, ["titration"]);
+  await openTool(page, "Titration simulator");
+  // The flask is swirled as it goes: no Stir button, no auto-mix to switch.
+  await expect(page.locator(".ti-controls button", { hasText: "Open tap" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stir" })).toHaveCount(0);
+  await expect(page.getByText(/Auto-mix/)).toHaveCount(0);
+  const burette = page.getByLabel("Burette concentration in mol per dm³");
+  await expect(burette).toHaveValue("0,1");
+  await burette.fill("0,2");
+  await expect(page.locator(".ti-memo")).toContainText("12,50 cm³ of NaOH");
+  await burette.blur();
+  await expect(burette).toHaveValue("0,2");
+  // A point works too; a value out of range is outlined, then pulled into range when the box is left.
+  await burette.fill("0.25");
+  await expect(page.locator(".ti-memo")).toContainText("10,00 cm³ of NaOH");
+  await burette.fill("9");
+  await expect(burette).toHaveAttribute("aria-invalid", "true");
+  await burette.blur();
+  await expect(burette).toHaveValue("5");
 });
 
 test.describe("noise meter", () => {

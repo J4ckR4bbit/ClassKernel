@@ -4,6 +4,7 @@ import Segmented from "../../components/Segmented";
 import { prefersReducedMotion } from "../../lib/motion";
 import { enterFullscreen, restoreWindow } from "../../lib/teachingWindow";
 import { formatFixed, formatNumber } from "../numbers";
+import DecimalInput from "../shared/DecimalInput";
 import Apparatus from "./Apparatus";
 import PhGraph from "./PhGraph";
 import {
@@ -15,12 +16,9 @@ import {
   concentrationText,
   equivalencePoints,
   equivalenceRelation,
-  flaskAfter,
   indicatorById,
   indicatorColour,
-  mix,
   pHAfter,
-  pHOf,
   soluteById,
   suitableIndicators,
   volumeText,
@@ -53,24 +51,9 @@ function SoluteSelect({ value, onChange, label }: { value: string; onChange: (id
   );
 }
 
-/** A number the teacher types: concentration or volume, with a sensible floor. */
-function NumberInput({ value, onChange, min, max, step, label, width = 90 }: { value: number; onChange: (v: number) => void; min: number; max: number; step: number; label: string; width?: number }) {
-  return (
-    <input
-      type="number"
-      inputMode="decimal"
-      aria-label={label}
-      value={value}
-      min={min}
-      max={max}
-      step={step}
-      style={{ width }}
-      onChange={(e) => {
-        const n = parseFloat(e.target.value);
-        if (Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
-      }}
-    />
-  );
+/** A number the teacher types: concentration or volume, with the decimal comma and a sensible floor. */
+function NumberInput({ value, onChange, min, max, label, width = 90 }: { value: number; onChange: (v: number) => void; min: number; max: number; label: string; width?: number }) {
+  return <DecimalInput label={label} value={value} onChange={onChange} min={min} max={max} width={width} />;
 }
 
 /**
@@ -83,7 +66,6 @@ export default function Titration() {
   const t = useTitration();
   const [customVolume, setCustomVolume] = useState(0.5);
   const [classView, setClassView] = useState(false);
-  const [stirring, setStirring] = useState(false);
   const reducedMotion = useMemo(() => prefersReducedMotion(), []);
 
   const setup: Setup = useMemo(
@@ -94,25 +76,11 @@ export default function Titration() {
     [t.buretteSolute, t.buretteConcentration, t.flaskSolute, t.flaskConcentration, t.flaskVolume],
   );
 
+  // The flask is swirled as the titrant runs in, as it is at the bench, so it always shows its mixed colour.
   const pH = useMemo(() => pHAfter(setup, t.added), [setup, t.added]);
-  const bulkPH = useMemo(() => pHAfter(setup, t.stirredAt), [setup, t.stirredAt]);
-  const mixed = t.stirredAt >= t.added - 1e-9;
-  // The plume: what has run in since the last stir, met by twice its volume of the flask's solution.
-  const plumePH = useMemo(() => {
-    if (mixed) return null;
-    const unmixed = t.added - t.stirredAt;
-    const bulk = flaskAfter(setup, t.stirredAt);
-    return pHOf(
-      mix([
-        ...bulk.parts.map((p) => ({ solute: p.solute, concentration: p.concentration, volume: 2 * unmixed })),
-        { solute: setup.burette.solute, concentration: setup.burette.concentration, volume: unmixed },
-      ]),
-    );
-  }, [mixed, setup, t.added, t.stirredAt]);
   const equivalence = useMemo(() => equivalencePoints(setup), [setup]);
   const indicator = t.indicator && t.indicator !== "universal" ? indicatorById(t.indicator) ?? null : null;
-  const colour = indicatorColour(t.indicator, mixed ? pH : bulkPH);
-  const plumeColour = plumePH === null ? null : indicatorColour(t.indicator, plumePH);
+  const colour = indicatorColour(t.indicator, pH);
   const flaskVolume = t.flaskVolume + t.added;
   const reveal = !t.hideFlaskConcentration;
 
@@ -122,12 +90,6 @@ export default function Titration() {
     const interval = setInterval(() => useTitration.getState().add(useTitration.getState().tapRate * 0.05), 50);
     return () => clearInterval(interval);
   }, [t.tapOpen]);
-
-  const stir = () => {
-    t.stir();
-    setStirring(true);
-    setTimeout(() => setStirring(false), 900);
-  };
 
   // The class view owns the screen; Escape (or ✕) hands it back.
   const openClassView = () => {
@@ -165,7 +127,7 @@ export default function Titration() {
         </button>
       ))}
       <span className="ti-custom">
-        <NumberInput label="Volume to add in cm³" value={customVolume} onChange={setCustomVolume} min={0.01} max={BURETTE_CAPACITY} step={0.1} width={70} />
+        <NumberInput label="Volume to add in cm³" value={customVolume} onChange={setCustomVolume} min={0.01} max={BURETTE_CAPACITY} width={70} />
         <button className="small" disabled={empty} onClick={() => t.add(customVolume)}>
           Add cm³
         </button>
@@ -177,9 +139,6 @@ export default function Titration() {
     <div className="row ti-run">
       <button className={t.tapOpen ? "" : "primary"} disabled={empty} onClick={() => t.set({ tapOpen: !t.tapOpen })}>
         <Icon name={t.tapOpen ? "stop_circle" : "play_arrow"} size={20} /> {t.tapOpen ? "Close tap" : "Open tap"}
-      </button>
-      <button onClick={stir} disabled={mixed && !stirring} title="Swirl the flask so the colour is even">
-        <Icon name="restart_alt" size={20} /> Stir
       </button>
       <button onClick={() => t.record(pH)}>
         <Icon name="note_add" size={20} /> Record
@@ -209,10 +168,6 @@ export default function Titration() {
             </div>
             <div className="ti-label" style={{ marginTop: 10 }}>Add a measured volume (cm³)</div>
             {addButtons}
-            <label className="ti-check">
-              <input type="checkbox" checked={t.autoMix} onChange={(e) => t.set({ autoMix: e.target.checked, stirredAt: e.target.checked ? t.added : t.stirredAt })} />
-              Auto-mix (otherwise stir to see the true colour)
-            </label>
             <div className="row ti-row">
               <button onClick={t.reset} title="Refill the burette and start the same titration again">
                 <Icon name="restart_alt" size={20} /> Refill &amp; restart
@@ -226,11 +181,11 @@ export default function Titration() {
           <div className="panel">
             <h3>In the burette</h3>
             <div className="ti-field">
-              <SoluteSelect label="Solution in the burette" value={t.buretteSolute} onChange={(id) => t.set({ buretteSolute: id, ...{ added: 0, stirredAt: 0, readings: [], tapOpen: false } })} />
+              <SoluteSelect label="Solution in the burette" value={t.buretteSolute} onChange={(id) => t.set({ buretteSolute: id, added: 0, readings: [], tapOpen: false })} />
             </div>
             <div className="ti-field">
               <span className="ti-label">Concentration</span>
-              <NumberInput label="Burette concentration in mol per dm³" value={t.buretteConcentration} onChange={(v) => t.set({ buretteConcentration: v })} min={0.0001} max={5} step={0.01} />
+              <NumberInput label="Burette concentration in mol per dm³" value={t.buretteConcentration} onChange={(v) => t.set({ buretteConcentration: v })} min={0.0001} max={5} />
               <span className="muted">mol·dm⁻³</span>
             </div>
             <p className="muted ti-note">{burette.notes}</p>
@@ -239,16 +194,16 @@ export default function Titration() {
           <div className="panel">
             <h3>In the flask</h3>
             <div className="ti-field">
-              <SoluteSelect label="Solution in the flask" value={t.flaskSolute} onChange={(id) => t.set({ flaskSolute: id, ...{ added: 0, stirredAt: 0, readings: [], tapOpen: false } })} />
+              <SoluteSelect label="Solution in the flask" value={t.flaskSolute} onChange={(id) => t.set({ flaskSolute: id, added: 0, readings: [], tapOpen: false })} />
             </div>
             <div className="ti-field">
               <span className="ti-label">Concentration</span>
-              <NumberInput label="Flask concentration in mol per dm³" value={t.flaskConcentration} onChange={(v) => t.set({ flaskConcentration: v })} min={0.0001} max={5} step={0.01} />
+              <NumberInput label="Flask concentration in mol per dm³" value={t.flaskConcentration} onChange={(v) => t.set({ flaskConcentration: v })} min={0.0001} max={5} />
               <span className="muted">mol·dm⁻³</span>
             </div>
             <div className="ti-field">
               <span className="ti-label">Volume</span>
-              <NumberInput label="Flask volume in cm³" value={t.flaskVolume} onChange={(v) => t.set({ flaskVolume: v })} min={1} max={100} step={1} />
+              <NumberInput label="Flask volume in cm³" value={t.flaskVolume} onChange={(v) => t.set({ flaskVolume: v })} min={1} max={100} />
               <span className="muted">cm³</span>
             </div>
             <label className="ti-check">
@@ -296,9 +251,6 @@ export default function Titration() {
               added={t.added}
               flaskVolume={flaskVolume}
               colour={colour}
-              plumeColour={plumeColour}
-              mixed={mixed}
-              stirring={stirring}
               dropKey={t.drops}
               flowing={t.tapOpen}
               reducedMotion={reducedMotion}
@@ -322,7 +274,7 @@ export default function Titration() {
                 <span className="ti-readout-value">{volumeText(t.added)}</span>
               </div>
               <div className="ti-readout">
-                <span className="ti-readout-label">pH{mixed ? "" : " (once mixed)"}</span>
+                <span className="ti-readout-label">pH</span>
                 <span className="ti-readout-value">{formatFixed(pH, 2)}</span>
               </div>
               <div className="ti-readout">
@@ -338,7 +290,6 @@ export default function Titration() {
                 <span className="ti-readout-value small-value">{volumeText(flaskVolume, 1)}</span>
               </div>
             </div>
-            {!mixed && <div className="ti-warn">Not mixed yet: the colour where the drops land isn't the flask's. Stir.</div>}
             {empty && <div className="ti-warn">The burette is empty: refill to carry on.</div>}
           </div>
         </div>

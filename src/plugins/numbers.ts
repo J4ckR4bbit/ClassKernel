@@ -2,6 +2,19 @@
 // space for the thousands. Shared by the plugins so a printed sheet matches the
 // notation on the board.
 
+/**
+ * A number as a teacher types it: "1,5" or "1.5", "1 000" grouped with
+ * spaces, "−2" with a proper minus. Anything else (half-typed "1,", "-", "")
+ * is null, so a box can wait for the rest rather than jump to 0.
+ */
+export function parseDecimal(text: string, allowNegative = true): number | null {
+  const cleaned = text.replace(/[\s  ]/g, "").replace(",", ".").replace(/^[−–]/, "-");
+  const pattern = allowNegative ? /^-?(\d+\.?\d*|\.\d+)$/ : /^(\d+\.?\d*|\.\d+)$/;
+  if (!pattern.test(cleaned)) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
 /** e.g. 1234.5 → "1 234,5" (grouped with a non-breaking space). */
 export function formatNumber(n: number, decimals = 2): string {
   const factor = 10 ** decimals;

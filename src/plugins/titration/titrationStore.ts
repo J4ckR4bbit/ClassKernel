@@ -19,11 +19,8 @@ export interface TitrationState {
   flaskVolume: number;
   /** An indicator id, "universal", or null for none. */
   indicator: string | null;
-  autoMix: boolean;
-  /** cm³ run in from the burette. */
+  /** cm³ run in from the burette; the flask is swirled as it goes, so it is always mixed. */
   added: number;
-  /** The volume up to which the flask has been mixed. */
-  stirredAt: number;
   tapOpen: boolean;
   /** cm³ per second with the tap open. */
   tapRate: number;
@@ -36,7 +33,6 @@ export interface TitrationState {
 
   set(patch: Partial<TitrationState>): void;
   add(volume: number): void;
-  stir(): void;
   swap(): void;
   record(pH: number): void;
   removeReading(index: number): void;
@@ -46,7 +42,6 @@ export interface TitrationState {
 
 const FRESH = {
   added: 0,
-  stirredAt: 0,
   tapOpen: false,
   readings: [] as Reading[],
   drops: 0,
@@ -59,7 +54,6 @@ export const useTitration = create<TitrationState>((set, get) => ({
   flaskConcentration: 0.1,
   flaskVolume: 25,
   indicator: "phenolphthalein",
-  autoMix: true,
   tapRate: 1,
   hideFlaskConcentration: false,
   showWholeCurve: false,
@@ -67,7 +61,7 @@ export const useTitration = create<TitrationState>((set, get) => ({
 
   set: (patch) => set(patch),
   add: (volume) => {
-    const { added, autoMix, stirredAt } = get();
+    const { added } = get();
     const next = Math.min(BURETTE_CAPACITY, added + Math.max(0, volume));
     if (next === added) {
       set({ tapOpen: false });
@@ -75,12 +69,10 @@ export const useTitration = create<TitrationState>((set, get) => ({
     }
     set({
       added: next,
-      stirredAt: autoMix ? next : stirredAt,
       drops: get().drops + 1,
       tapOpen: next >= BURETTE_CAPACITY ? false : get().tapOpen,
     });
   },
-  stir: () => set({ stirredAt: get().added }),
   swap: () => {
     const s = get();
     set({

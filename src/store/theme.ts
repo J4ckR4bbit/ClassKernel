@@ -89,8 +89,13 @@ export async function revealWindow(): Promise<void> {
   }
 }
 
-/** Called once, before the first render. Follows Windows while Match Windows is chosen. */
-export function initTheme(): void {
+/**
+ * Called once, before the first render. Follows Windows while Match Windows is
+ * chosen. A fixed palette (the tools website's navy and gold) overrides the one
+ * saved on this computer, without replacing it.
+ */
+export function initTheme(fixed?: { palette: Palette }): void {
+  if (fixed) useTheme.setState({ palette: fixed.palette });
   const { choice, theme, palette } = useTheme.getState();
   apply(choice, theme, palette);
   query?.addEventListener("change", (e) => {

@@ -34,9 +34,12 @@ Each tool opens full-page with a **←** back to Home in the top bar. Tools are 
 offline like everything else, and the graph tools save through the normal Windows *Save as* dialog.
 
 **In a browser.** Every tool except the dashboards and parent reports is also on the
-[ClassKernel tools website](https://j4ckr4bbit.github.io/ClassKernel/), for a computer without ClassKernel installed. Each tool has its own address to
-bookmark (for example `…/#/galvanic-cell`). There, pictures are saved as downloads and the test timer's presets are
-remembered by that browser; nothing is uploaded.
+[ClassKernel tools website](https://j4ckr4bbit.github.io/ClassKernel/), for a computer without ClassKernel installed, in
+St Benedict's College's navy and gold. Its front page lists the tools under four headings — **Classroom**,
+**Assessment tools**, **Physics** and **Chemistry** — side by side, with a search that finds a tool by its topic (*pH*,
+*momentum*, *Nernst*; press **/** to jump to it). Each tool has its own address to bookmark (for example
+`…/#/galvanic-cell`), and **←** goes back to the front page beside it. There, pictures are saved as downloads and the
+test timer's presets are remembered by that browser; nothing is uploaded.
 
 <br clear="right">
 
@@ -137,7 +140,7 @@ Type or paste a table of readings and get the plotted graph, a least-squares lin
 
 | Section | What to do |
 | --- | --- |
-| **Readings** | Type x and y values, or paste two columns straight from a spreadsheet. Decimal commas (`0,02`) are fine. A spare empty row is always kept at the bottom; **✕** removes a reading. |
+| **Readings** | Type x and y values, or paste two columns straight from a spreadsheet. Decimal commas (`0,02`) are fine. A spare empty row is always kept at the bottom; **✕** removes a reading. With no readings yet, **Try an example** fills in an Ohm's law practical to see what it does. |
 | **The line** | **Draw the line of best fit**, **Force it through the origin**, and **Print the gradient under the graph**. The **gradient**, **y-intercept** and **R²** show here as you type. |
 | **Labels** | The title, each axis's name and its unit (e.g. *Extension*, `m`). The gradient's unit is built from them (`N/m`). |
 | **The sheet** | Start both axes at zero, gridlines, the printed width and height in mm, and the colours of the points and the line. |
@@ -294,7 +297,7 @@ of change and the emf against time — drawn as the coil turns.
 (1, 2, 4 or 8 seconds across) or **against the angle of rotation** (one or two turns across, marked every 90°, 0°
 where the coil started — the axes the papers give for "sketch the emf against the angle of rotation"). Against the
 angle a run stops after its turns, and the **Turned** reading says how far the coil has gone. Dotted lines mark where the coil's plane is **perpendicular** to the field (⊥: Φ largest,
-emf zero) and **parallel** to it (∥: Φ zero, emf largest). **Keep these graphs** holds them dashed so the next run
+emf zero) and **parallel** to it (∥: Φ zero, emf largest). Under **Compare**, **Keep these graphs** holds them dashed so the next run
 can be compared; **Compare at half speed** does it in one go — Φ is just as big, but ΔΦ/Δt and the emf halve. Against
 time the period doubles; against the angle of rotation it doesn't — still one cycle per 360°, only half as tall —
 the two changes the papers ask candidates to draw. Numbers on the axes can be turned off for
@@ -681,7 +684,7 @@ The `syllabus` flag in `src/plugins/chemistry/ions.ts` marks the SAG table as be
 
 ## Titration simulator
 
-A titration on the board: a burette over a conical flask on a stirrer, the pH graph beside it, and the memo
+A titration on the board: a burette over a conical flask on a white tile, the pH graph beside it, and the memo
 underneath.
 
 ![The titration simulator](../images/titration.png)
@@ -704,8 +707,7 @@ underneath.
 - **Open tap** runs titrant in at the chosen rate (**Drops**, **Slow**, **Fast**) until you **Close tap** or the
   burette is empty; or add a measured volume: **+0,05** (a drop), **+0,50**, **+1,00**, **+5,00** or any amount you
   type.
-- With **Auto-mix** off, the drops land as a plume of their own colour — the pink flash of phenolphthalein near the
-  end point — until you **Stir**; the pH shown is the mixed value.
+- The flask is swirled as the titrant runs in, so it always shows the colour of the whole solution.
 - The **burette reading**, **pH**, **[H₃O⁺]**, **[OH⁻]** and the volume in the flask read out live; **Record** adds the
   reading to a table (marked on the graph as crosses).
 - The **graph** of pH against volume added is drawn as a probe would trace it, up to the volume run in; **Show the

@@ -1,0 +1,142 @@
+/* The tools website (ToolsApp.tsx, ToolsHome.tsx): St Benedict's College's
+   navy and gold. The page itself takes the app's navy palette (set in
+   main.tsx); these are the site's own pieces — the navy header with its gold
+   rule, and the front page with a colour for each group. Everything is under
+   .tools-site, so none of it can reach the desktop app. */
+
+.tools-site {
+  --site-bar: #323276;
+  --on-site-bar: #ffffff;
+  --site-gold: #d1ad53;
+  --site-navy: #323276;
+
+  /* Each group's colours: a strong one (the panel's top edge, its icon), a
+     soft tint (the panel's heading, the tools' icons) and ink to put on the tint. */
+  --g-classroom: #d1ad53;      --g-classroom-on: #323276; --g-classroom-soft: #fbf1d6; --g-classroom-ink: #5c4a16;
+  --g-assessment: #323276;     --g-assessment-on: #ffffff; --g-assessment-soft: #ebe9ff; --g-assessment-ink: #323276;
+  --g-physics: #106681;        --g-physics-on: #ffffff;   --g-physics-soft: #dcf2fc;   --g-physics-ink: #004d63;
+  --g-chemistry: #2e7d4f;      --g-chemistry-on: #ffffff; --g-chemistry-soft: #dff2e6; --g-chemistry-ink: #14532d;
+}
+@media screen {
+  :root[data-theme="dark"] .tools-site {
+    --site-bar: #1b1b3f;
+    --on-site-bar: #e2e2e7;
+    --g-classroom: #d1ad53;    --g-classroom-on: #28276b; --g-classroom-soft: #3a3019; --g-classroom-ink: #fae0a6;
+    --g-assessment: #c1c1ff;   --g-assessment-on: #28276b; --g-assessment-soft: #2b2b58; --g-assessment-ink: #e2dfff;
+    --g-physics: #8ad0ef;      --g-physics-on: #003545;   --g-physics-soft: #10313f;   --g-physics-ink: #bce9ff;
+    --g-chemistry: #8fd8a8;    --g-chemistry-on: #0b3a20; --g-chemistry-soft: #15331f; --g-chemistry-ink: #c4efd3;
+  }
+}
+
+.tools-site .sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ---------- the header: navy, with a gold rule along the bottom ---------- */
+.tools-site .site-bar {
+  min-height: 64px; padding: 8px 20px 8px 16px; gap: 12px;
+  background: var(--site-bar); color: var(--on-site-bar);
+  border-bottom: 3px solid var(--site-gold);
+}
+.tools-site .site-bar .icon-btn { color: var(--on-site-bar); }
+.tools-site .site-bar .icon-btn:focus-visible { outline-color: var(--site-gold); }
+.tools-site .site-logo {
+  width: 40px; height: 40px; flex: none; border-radius: var(--md-shape-m);
+  display: grid; place-items: center; background: var(--site-gold); color: var(--site-navy);
+}
+.tools-site .site-titles { display: flex; flex-direction: column; min-width: 0; }
+.tools-site .site-overline {
+  font-size: 11px; font-weight: 700; line-height: 14px; letter-spacing: 1px; text-transform: uppercase;
+  color: var(--site-gold);
+}
+.tools-site .site-bar .top-bar-title { font-size: 20px; line-height: 26px; font-weight: 500; color: var(--on-site-bar); }
+
+/* A tool gets as much of the screen as it can. */
+.tools-site .site-tool-pane { padding: 16px 20px; }
+
+/* ---------- the front page ---------- */
+.tools-site .site-home-pane { padding: 24px; }
+.site-home { max-width: 1640px; margin: 0 auto; }
+
+.site-intro { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; margin-bottom: 20px; }
+.site-intro p { flex: 1 1 440px; margin: 0; max-width: 760px; font-size: 15px; line-height: 22px; color: var(--text-dim); }
+
+.site-search { position: relative; flex: 0 1 380px; min-width: 240px; margin-left: auto; }
+.site-search input {
+  width: 100%; min-height: 48px; padding: 0 44px; border-radius: 24px;
+  background: var(--md-surface-container-high); border-color: transparent; font-size: 15px;
+}
+.site-search input:hover { border-color: var(--md-outline); }
+.site-search input:focus { background: var(--md-surface-container-lowest); }
+.site-search input::-webkit-search-cancel-button { display: none; }
+.site-search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-dim); pointer-events: none; }
+.site-search-clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
+
+/* The four groups side by side, so every tool is in view at once. */
+.site-groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; }
+
+.site-group {
+  --g: var(--g-classroom); --g-on: var(--g-classroom-on); --g-soft: var(--g-classroom-soft); --g-ink: var(--g-classroom-ink);
+  background: var(--panel); border: 1px solid var(--md-outline-variant); border-top: 4px solid var(--g);
+  border-radius: var(--md-shape-l); overflow: hidden;
+}
+.site-group-assessment { --g: var(--g-assessment); --g-on: var(--g-assessment-on); --g-soft: var(--g-assessment-soft); --g-ink: var(--g-assessment-ink); }
+.site-group-physics { --g: var(--g-physics); --g-on: var(--g-physics-on); --g-soft: var(--g-physics-soft); --g-ink: var(--g-physics-ink); }
+.site-group-chemistry { --g: var(--g-chemistry); --g-on: var(--g-chemistry-on); --g-soft: var(--g-chemistry-soft); --g-ink: var(--g-chemistry-ink); }
+
+.site-group-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; background: var(--g-soft); }
+.site-group-icon {
+  width: 44px; height: 44px; flex: none; border-radius: var(--md-shape-m);
+  display: grid; place-items: center; background: var(--g); color: var(--g-on);
+}
+.site-group-head h2 { margin: 1px 0 0; font-size: 18px; line-height: 24px; font-weight: 500; color: var(--text); }
+.site-group-head p { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--text-dim); }
+
+.site-tools { list-style: none; margin: 0; padding: 6px; }
+.site-tool {
+  display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 10px; border-radius: var(--md-shape-m);
+  color: var(--text); text-decoration: none; transition: background-color 0.15s;
+}
+.site-tool:hover { background: color-mix(in srgb, var(--g) 10%, transparent); }
+.site-tool:active { background: color-mix(in srgb, var(--g) 16%, transparent); }
+.site-tool:focus-visible { outline: 3px solid var(--md-primary); outline-offset: -3px; }
+.site-tool-icon {
+  width: 40px; height: 40px; flex: none; border-radius: var(--md-shape-m);
+  display: grid; place-items: center; background: var(--g-soft); color: var(--g-ink);
+}
+.site-tool-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.site-tool-name { font-size: 15px; font-weight: 500; line-height: 20px; }
+.site-tool-tagline { font-size: 13px; line-height: 18px; color: var(--text-dim); }
+.site-tool-go { color: var(--text-dim); opacity: 0; transition: opacity 0.15s, transform 0.15s; }
+.site-tool:hover .site-tool-go, .site-tool:focus-visible .site-tool-go { opacity: 1; transform: translateX(2px); }
+
+.site-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px 16px; text-align: center;
+  color: var(--text-dim); background: var(--panel); border: 1px dashed var(--md-outline-variant); border-radius: var(--md-shape-l);
+}
+.site-empty p { margin: 0; font-size: 15px; }
+.site-empty button.text { min-height: 32px; padding: 0 6px; }
+
+.site-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px;
+  margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--md-outline-variant); font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-tool, .site-tool-go { transition: none; }
+}
+
+/* Two columns on a tablet or a small laptop, one on a phone. */
+@media (max-width: 1240px) {
+  .site-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .site-groups { grid-template-columns: 1fr; }
+  .tools-site .site-home-pane { padding: 16px 12px; }
+  .tools-site .site-tool-pane { padding: 12px; }
+  .tools-site .site-bar { padding: 6px 12px 6px 8px; }
+  .tools-site .site-bar .top-bar-title { font-size: 18px; }
+  .site-search { flex-basis: 100%; margin-left: 0; }
+  .site-tool-go { display: none; }
+}

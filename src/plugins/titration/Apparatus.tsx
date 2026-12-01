@@ -1,18 +1,14 @@
 import { BURETTE_CAPACITY } from "./titrationStore";
 
 /**
- * The bench: a burette over a conical flask on a stirrer. The burette's
- * level falls as titrant runs in, the flask fills and takes the indicator's
- * colour; before stirring, a plume of the local colour sits where the drops
- * land.
+ * The bench: a burette over a conical flask on a white tile. The burette's
+ * level falls as titrant runs in, and the flask fills and takes the
+ * indicator's colour (swirled as it goes, so always the mixed colour).
  */
 export default function Apparatus({
   added,
   flaskVolume,
   colour,
-  plumeColour,
-  mixed,
-  stirring,
   dropKey,
   flowing,
   reducedMotion,
@@ -21,12 +17,8 @@ export default function Apparatus({
   added: number;
   /** Total volume in the flask, cm³. */
   flaskVolume: number;
-  /** The mixed solution's colour, or null for colourless. */
+  /** The solution's colour, or null for colourless. */
   colour: string | null;
-  /** The unmixed plume's colour, or null when there is nothing unmixed. */
-  plumeColour: string | null;
-  mixed: boolean;
-  stirring: boolean;
   dropKey: number;
   flowing: boolean;
   reducedMotion: boolean;
@@ -64,10 +56,6 @@ export default function Apparatus({
         <clipPath id="ti-flask-clip">
           <path d={flaskPath} />
         </clipPath>
-        <radialGradient id="ti-plume">
-          <stop offset="0%" stopColor={plumeColour ?? "#fff"} stopOpacity="0.95" />
-          <stop offset="100%" stopColor={plumeColour ?? "#fff"} stopOpacity="0" />
-        </radialGradient>
       </defs>
 
       {/* Stand */}
@@ -112,17 +100,12 @@ export default function Apparatus({
       {/* Flask liquid, clipped to the glass */}
       <g clipPath="url(#ti-flask-clip)">
         <rect x={bx - bodyW / 2} y={liquidTop} width={bodyW} height={bottomY - liquidTop} fill={liquidColour} opacity={liquidOpacity} />
-        {!mixed && plumeColour && (
-          <ellipse cx={bx} cy={liquidTop + 14} rx={Math.min(surfaceHalf, 40)} ry={26} fill="url(#ti-plume)" />
-        )}
         <path d={`M ${bx - surfaceHalf} ${liquidTop} Q ${bx} ${liquidTop + 5} ${bx + surfaceHalf} ${liquidTop}`} fill="none" stroke="rgba(59,70,81,0.45)" strokeWidth={1} />
-        {/* Stirrer bar */}
-        <rect className={`ti-stirbar ${stirring && !reducedMotion ? "spinning" : ""}`} x={bx - 22} y={bottomY - 10} width={44} height={6} rx={3} fill="#fff" stroke="#3b4651" strokeWidth={1} style={{ transformOrigin: `${bx}px ${bottomY - 7}px` }} />
       </g>
       {/* Glass */}
       <path d={flaskPath} fill="none" stroke="#3b4651" strokeWidth={2.5} />
-      {/* Stirrer plate */}
-      <rect x={bx - 110} y={bottomY + 2} width={220} height={14} rx={4} fill="#dfe4ea" stroke="#3b4651" strokeWidth={1.5} />
+      {/* A white tile under the flask, as at the bench, so the colour change is easy to see. */}
+      <rect x={bx - 112} y={bottomY + 2} width={224} height={12} rx={2} fill="#ffffff" stroke="#9aa4ae" strokeWidth={1.5} />
     </svg>
   );
 }

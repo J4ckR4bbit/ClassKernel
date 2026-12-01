@@ -24,6 +24,19 @@ interface Row {
 
 const BLANK_ROWS: Row[] = Array.from({ length: 6 }, () => ({ x: "", y: "" }));
 
+/** A practical to start from, so the empty sheet can show what the tool does: Ohm's law for a resistor of about 5 Ω. */
+const EXAMPLE = {
+  rows: [
+    ["0,10", "0,55"],
+    ["0,20", "0,98"],
+    ["0,30", "1,53"],
+    ["0,40", "1,97"],
+    ["0,50", "2,55"],
+    ["0,60", "3,01"],
+  ].map(([x, y]) => ({ x, y })),
+  labels: { title: "Potential difference against current", xLabel: "Current", xUnit: "A", yLabel: "Potential difference", yUnit: "V" },
+};
+
 /** Text to number, allowing the decimal comma a South African learner types. */
 function toNumber(text: string): number {
   return Number(text.trim().replace(",", "."));
@@ -154,6 +167,17 @@ export default function PracticalGraph() {
   const clear = () => {
     setRows(BLANK_ROWS);
     setStatus("");
+  };
+
+  // The example's labels go only where none are typed yet.
+  const loadExample = () => {
+    setRows([...EXAMPLE.rows, { x: "", y: "" }]);
+    setV((prev) => {
+      const next = { ...prev };
+      for (const [key, text] of Object.entries(EXAMPLE.labels) as Array<[keyof typeof EXAMPLE.labels, string]>) if (!next[key].trim()) next[key] = text;
+      return next;
+    });
+    setStatus("An example: Ohm's law. Clear it, or type over it.");
   };
 
   const gradientUnit = v.yUnit && v.xUnit ? `${v.yUnit}/${v.xUnit}` : "";
@@ -301,6 +325,9 @@ export default function PracticalGraph() {
           <div className="pg-empty muted">
             <b>No readings yet</b>
             <p>Type a pair into the table, or paste two columns from a spreadsheet.</p>
+            <button onClick={loadExample}>
+              <Icon name="show_chart" size={20} /> Try an example
+            </button>
           </div>
         ) : (
           <canvas ref={canvasRef} className="pg-canvas" />
