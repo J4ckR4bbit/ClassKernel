@@ -371,6 +371,28 @@ test.describe("photoelectric effect and spectra", () => {
     await expect(page.locator(".sim-notes")).toContainText("Question mode: the working is hidden.");
   });
 
+  test("the stopping voltage: a negative battery turns the electrons back until the current is just zero", async ({ page }) => {
+    await page.getByLabel("Wavelength, λ in nm").fill("250");
+    await expect(readout(page, "Eₖ(max)")).toHaveText("2,55 eV");
+    await expect(readout(page, "Stopping voltage")).toHaveText("2,55 V");
+    await expect(readout(page, "Current")).toHaveText("6,0 µA");
+    const battery = page.getByLabel("Battery voltage in V");
+    await battery.fill("-1,275");
+    await expect(readout(page, "Current")).toHaveText("3,0 µA");
+    await battery.fill("-2,55");
+    await expect(readout(page, "Current")).toHaveText("0,0 µA");
+    await expect(page.locator(".sim-notes")).toContainText("every electron is turned back: I = 0");
+    await page.getByRole("button", { name: "Set to 0 V" }).click();
+    await expect(readout(page, "Current")).toHaveText("6,0 µA");
+  });
+
+  test("a filament lamp's continuous spectrum sits beside the gases' lines", async ({ page }) => {
+    await page.getByRole("button", { name: "Emission spectra" }).click();
+    await page.getByRole("button", { name: "Element fingerprints" }).click();
+    await expect(page.getByLabel("Filament lamp, to compare")).toBeChecked();
+    await expect(page.locator(".sim-notes")).toContainText("A hot solid — a filament lamp — gives out every wavelength");
+  });
+
   test("by frequency, another metal to compare, and the pictures save", async ({ page }) => {
     await page.getByRole("button", { name: "By frequency" }).click();
     await page.getByLabel("Frequency, f in × 10¹⁴ Hz").fill("10");
@@ -459,7 +481,7 @@ test.describe("reaction rates", () => {
     await page.waitForTimeout(600);
     await page.getByRole("button", { name: "Pause" }).click();
     await page.getByRole("button", { name: "Keep this run and start again" }).click();
-    await expect(page.locator(".sim-controls")).toContainText("Dashed: 25 °C, 1 mol·dm⁻³, one lump.");
+    await expect(page.locator(".sim-controls")).toContainText(/Dashed: 25 °C, 1 mol·dm⁻³, one lump, initial rate \d+,\d bubbles·s⁻¹\./);
     await page.getByLabel("Temperature in °C").fill("60");
     await expect(page.locator(".sim-notes")).toContainText("Higher temperature: the particles have more kinetic energy");
     await page.getByRole("button", { name: "Question mode" }).click();
@@ -807,7 +829,7 @@ test("titration: measured additions move the burette and the pH, the indicator t
   await expect(reading).toHaveText("25,50 cm³");
   await expect(ph).toHaveText(/^1[0-2],/);
   // Record a reading; it appears in the table.
-  await page.getByRole("button", { name: "Record" }).click();
+  await page.getByRole("button", { name: "Record", exact: true }).click();
   await expect(page.locator(".ti-readings tbody tr")).toHaveCount(1);
   // Refill, swap to ammonia in the flask against HCl: the memo moves the end point below 7.
   await page.getByRole("button", { name: /Refill/ }).click();
@@ -818,6 +840,29 @@ test("titration: measured additions move the burette and the pH, the indicator t
   // Unknown mode hides the equivalence.
   await page.getByLabel(/Unknown: hide/).check();
   await expect(page.locator(".ti-memo")).toContainText("Hidden");
+});
+
+test("titration: a rough titre, then accurate ones until two agree, and their average", async ({ page }) => {
+  await enableTools(page, ["titration"]);
+  await openTool(page, "Titration simulator");
+  const five = page.locator(".ti-add button", { hasText: "+5,00" });
+  const titrate = async (n: number) => {
+    for (let i = 0; i < n; i++) await five.click();
+    await page.getByRole("button", { name: "Record the titre" }).click();
+  };
+  // One column per titration, as in the practical book's table.
+  const columns = page.locator(".ti-titres thead th");
+  await titrate(6);
+  await expect(columns).toHaveCount(2);
+  for (let k = 0; k < 2; k++) {
+    await page.getByRole("button", { name: "Next titration" }).click();
+    await titrate(5);
+  }
+  await expect(columns).toHaveCount(4);
+  await expect(page.locator(".ti-titres [aria-label=concordant]")).toHaveCount(2);
+  await expect(page.getByText("Average of the concordant titres: 25,00 cm³")).toBeVisible();
+  await page.getByRole("button", { name: "Clear the titres" }).click();
+  await expect(page.locator(".ti-titres")).toHaveCount(0);
 });
 
 test("titration: no stirrer to work, and the numbers take the decimal comma", async ({ page }) => {
