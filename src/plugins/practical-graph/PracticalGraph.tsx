@@ -10,6 +10,7 @@ import {
   computePlotLayout,
   drawPlot,
   fileNameFor,
+  gradientUnit,
   parseReadings,
 } from "./plot";
 import Icon from "../../components/Icon";
@@ -156,7 +157,7 @@ export default function PracticalGraph() {
     setStatus("");
   };
 
-  const gradientUnit = v.yUnit && v.xUnit ? `${v.yUnit}/${v.xUnit}` : "";
+  const gradientUnitText = gradientUnit(v.yUnit, v.xUnit);
 
   return (
     <div className="practical-graph">
@@ -221,7 +222,7 @@ export default function PracticalGraph() {
               <div>
                 <dt>Gradient</dt>
                 <dd>
-                  {formatSigFigs(fit.gradient)} {gradientUnit}
+                  {formatSigFigs(fit.gradient)} {gradientUnitText}
                 </dd>
               </div>
               <div>
