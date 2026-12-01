@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppPick } from "../../store/appStore";
 import { savePluginFile } from "../host";
 import { canvasToPng } from "../png";
-import { formatNumber, formatSigFigs } from "../numbers";
+import { formatFixed, formatNumber, formatSigFigs } from "../numbers";
 import DecimalInput from "../shared/DecimalInput";
 import { enterFullscreen, restoreWindow } from "../../lib/teachingWindow";
 import Icon from "../../components/Icon";
 import Segmented from "../../components/Segmented";
 import {
+  Area,
+  BridgeStrength,
   CellState,
   DEFAULT_STATE,
   ELECTROLYTES,
@@ -366,21 +368,58 @@ export default function GalvanicCell() {
               </select>
             </label>
             <div className="row gc-row">
-              <span className="gc-field-label">Electrodes</span>
-              <Segmented
+              <span className="gc-field-label">Salt bridge</span>
+              <Segmented<BridgeStrength>
                 small
-                label="Electrode size"
+                label="Salt bridge strength"
                 options={[
-                  { value: "small", label: "Small" },
-                  { value: "large", label: "Large" },
+                  { value: "saturated", label: "Saturated" },
+                  { value: "dilute", label: "Diluted ×20" },
                 ]}
-                value={state.largeElectrodes ? "large" : "small"}
-                onChange={(v) => patch({ largeElectrodes: v === "large" })}
+                value={state.bridgeStrength}
+                onChange={(v) => patch({ bridgeStrength: v })}
+              />
+            </div>
+            <div className="row gc-row">
+              <span className="gc-field-label">Electrodes</span>
+              <Segmented<Area>
+                small
+                label="Electrode area"
+                options={[
+                  { value: "strip", label: "Strip" },
+                  { value: "foil", label: "Foil" },
+                  { value: "mesh", label: "Mesh" },
+                ]}
+                value={state.area}
+                onChange={(v) => patch({ area: v })}
               />
             </div>
             <p className="muted gc-note">
-              Bigger electrodes don't change the reading — a favourite exam question. Only the concentrations and the
-              temperature do.
+              Bigger electrodes and a weaker salt bridge don't change the EMF — a favourite exam question. Only the concentrations and the temperature do. They
+              change the internal resistance, and so the current the cell can deliver: connect a resistor to see it.
+            </p>
+          </div>
+
+          <div className="panel">
+            <h3>Delivering a current</h3>
+            <label className="gc-check">
+              <input type="checkbox" checked={state.load} onChange={(e) => patch({ load: e.target.checked })} />
+              Connect a resistor and an ammeter across the cell
+            </label>
+            {state.load && (
+              <div className="gc-amount">
+                <div className="gc-amount-head">
+                  <span className="gc-amount-label">Resistor</span>
+                  <span className="gc-amount-value">
+                    <DecimalInput label="Resistor in ohms" value={state.loadOhms} min={0} max={100000} decimals={2} onChange={(v) => patch({ loadOhms: v })} />
+                    <span className="muted">Ω</span>
+                  </span>
+                </div>
+              </div>
+            )}
+            <p className="muted gc-note">
+              With nothing but the voltmeter across it, the cell reads its EMF. With a resistor, a current flows and the voltmeter reads the terminal pd, less than
+              the EMF by the "lost volts" Ir inside the cell.
             </p>
           </div>
 
@@ -493,6 +532,28 @@ export default function GalvanicCell() {
                       {state.temperature === STANDARD_T ? " — the familiar 0,059 / n at 25 °C." : "."}
                     </div>
                   </dd>
+                  {state.load && (
+                    <>
+                      <dt>Internal resistance</dt>
+                      <dd>
+                        {!state.saltBridge ? (
+                          <span className="muted">No salt bridge: no current flows, whatever the resistor.</span>
+                        ) : (
+                          <>
+                            <div>
+                              EMF (no load) ε = {voltsText(Math.max(0, a.E), 3).replace("+", "")}; with {formatNumber(state.loadOhms, 2)} Ω connected the terminal pd V ={" "}
+                              {voltsText(a.terminal, 3).replace("+", "")} and I = {formatSigFigs(a.current, 3)} A
+                            </div>
+                            <div>
+                              r = (ε − V) / I = ({formatFixed(Math.max(0, a.E), 3)} − {formatFixed(a.terminal, 3)}) / {formatSigFigs(a.current, 3)} ={" "}
+                              <strong>{formatNumber(a.internalR, 1)} Ω</strong> ({state.area === "strip" ? "strips" : state.area} for electrodes,{" "}
+                              {state.bridgeStrength === "saturated" ? "a saturated" : "a diluted"} salt bridge)
+                            </div>
+                          </>
+                        )}
+                      </dd>
+                    </>
+                  )}
                   <dt>Points to make</dt>
                   <dd>
                     <ul className="gc-points">

@@ -70,6 +70,8 @@ export interface Scene {
   large: boolean;
   /** Said under the voltmeter when the cell is flat or the circuit open. */
   note: string;
+  /** With a resistor across the cell: its size and the current. */
+  load: string;
 }
 
 /** Dots for a concentration: 4 at 10⁻⁴ mol·dm⁻³ up to 22 at 2 mol·dm⁻³, on a log scale. */
@@ -140,7 +142,8 @@ export function buildScene(
     anodeSide: a.anodeSide,
     flow: options.showAnswers ? a.flow : 0,
     showAnswers: options.showAnswers,
-    large: state.largeElectrodes,
+    large: state.area !== "strip",
+    load: state.load && options.showAnswers && state.saltBridge ? `${formatNumber(state.loadOhms, 2)} Ω load: I = ${formatNumber(a.current * 1000, 2)} mA` : state.load ? `${formatNumber(state.loadOhms, 2)} Ω load connected` : "",
     note,
   };
 }
@@ -558,6 +561,14 @@ export class CellAnimator {
     ctx.fillText("V", meter.x, meter.y - 14);
     ctx.font = "bold 17px Roboto, 'Segoe UI', sans-serif";
     ctx.fillText(scene.reading, meter.x, meter.y + 8);
+    if (scene.load) {
+      ctx.font = "bold 14px Roboto, 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#6f5c2e";
+      // Beside the meter, above the wire: below it the salt bridge's label sits.
+      ctx.textAlign = "left";
+      ctx.fillText(scene.load, meter.x + meterR + 12, meter.y - 16);
+      ctx.textAlign = "center";
+    }
   }
 
   private drawLabels(ctx: CanvasRenderingContext2D, scene: Scene, layout: Layout): void {

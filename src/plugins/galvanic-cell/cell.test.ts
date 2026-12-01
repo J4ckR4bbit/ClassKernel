@@ -20,6 +20,7 @@ import {
   standardAmounts,
   talkingPoints,
   voltsText,
+  internalResistance,
 } from "./cell";
 
 const cell = (left: string, right: string, patch: Partial<CellState> = {}): CellState => ({
@@ -289,6 +290,52 @@ describe("words", () => {
     expect(points).toMatch(/K⁺ ions move towards the cathode/);
     expect(points).toMatch(/Zn anode loses mass/);
     expect(points).toMatch(/blue colour of the Cu²⁺ solution fades/);
-    expect(points).toMatch(/Bigger electrodes or more solution leave the reading/);
+    expect(points).toMatch(/Bigger electrodes or more solution leave it as it is/);
+  });
+});
+
+describe("delivering a current (GC-02 activity 5)", () => {
+  const daniell = DEFAULT_STATE;
+
+  it("on open circuit the voltmeter reads the EMF; with a resistor, the terminal pd V = ε − Ir", () => {
+    const open = analyse(daniell);
+    expect(open.current).toBe(0);
+    expect(open.reading).toBeCloseTo(1.1, 9);
+    const loaded = analyse({ ...daniell, load: true, loadOhms: 10 });
+    const r = internalResistance(daniell);
+    expect(loaded.internalR).toBe(r);
+    expect(loaded.current).toBeCloseTo(1.1 / (10 + r), 12);
+    expect(loaded.terminal).toBeCloseTo(1.1 - loaded.current * r, 12);
+    expect(loaded.reading).toBeCloseTo(loaded.terminal, 12);
+    // Working back as the book does: r = (ε − V)/I.
+    expect((loaded.E - loaded.terminal) / loaded.current).toBeCloseTo(r, 9);
+  });
+
+  it("more electrode area or a stronger salt bridge: less internal resistance, more current, the same EMF", () => {
+    const at = (patch: Partial<typeof daniell>) => analyse({ ...daniell, load: true, ...patch });
+    const strip = at({ area: "strip" });
+    const foil = at({ area: "foil" });
+    const mesh = at({ area: "mesh" });
+    expect(strip.internalR).toBeGreaterThan(foil.internalR);
+    expect(foil.internalR).toBeGreaterThan(mesh.internalR);
+    expect(mesh.current).toBeGreaterThan(strip.current);
+    expect(mesh.E).toBeCloseTo(strip.E, 12);
+    const dilute = at({ bridgeStrength: "dilute" });
+    expect(dilute.internalR).toBeGreaterThan(strip.internalR * 5);
+    expect(dilute.current).toBeLessThan(strip.current);
+    expect(dilute.E).toBeCloseTo(strip.E, 12);
+  });
+
+  it("no salt bridge, no current, whatever the resistor", () => {
+    const a = analyse({ ...daniell, load: true, saltBridge: false });
+    expect(a.current).toBe(0);
+    expect(a.reading).toBe(0);
+  });
+
+  it("says why aluminium reads low, and what the lost volts are", () => {
+    const alcu = { ...daniell, left: sideFor("al"), load: true };
+    const points = talkingPoints(analyse(alcu), alcu).join(" ");
+    expect(points).toMatch(/aluminium oxide/);
+    expect(points).toMatch(/V = ε − Ir/);
   });
 });
