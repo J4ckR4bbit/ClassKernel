@@ -214,6 +214,29 @@ export const PRESETS: Preset[] = [
       ),
   },
   {
+    id: "filament-lamp",
+    name: "Ohm's law: a filament lamp is not ohmic",
+    note: "G11 (EC-01). A 2,5 V filament lamp with a rheostat, an ammeter and a voltmeter across the lamp. Slide the rheostat, read V and I, and plot V against I: the graph curves, because the lamp's resistance rises as it heats. Switch the lamp to ohmic (or use a resistor) for the straight line.",
+    make: () =>
+      build(
+        [
+          { t: "cell", at: [9, 4], emf: 3, r: 0.2, cells: 2, showValue: true },
+          { t: "ammeter", at: [16, 7], v: true, label: "A" },
+          { t: "lamp", at: [12, 10], label: "L", R: 8.3, filament: true, ratedV: 2.5, showValue: true },
+          { t: "voltmeter", at: [12, 13], label: "V" },
+          { t: "rheostat", at: [7, 10], R: 10, Rmax: 30 },
+        ],
+        [
+          [[10, 4], [16, 4], [16, 6]],
+          [[16, 8], [16, 10], [13, 10]],
+          [[11, 10], [8, 10]],
+          [[11, 10], [11, 13]],
+          [[13, 10], [13, 13]],
+          [[6, 10], [4, 10], [4, 4], [8, 4]],
+        ],
+      ),
+  },
+  {
     id: "diodes",
     name: "Diodes: which lamps light?",
     note: "G12. An ideal diode conducts only in the direction of its arrow. Lamp A's diode points along the current, so A lights; B's points against it. Turn the cell round and they swap.",

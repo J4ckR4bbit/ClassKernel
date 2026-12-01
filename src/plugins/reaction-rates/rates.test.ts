@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { seededRandom } from "../shared/canvas";
 import {
   DEFAULT_PARAMS,
+  INITIAL_SPAN,
+  Solid,
+  activationEnergy,
+  initialRate,
   EA,
   EA_CATALYSED,
   RateParams,
@@ -183,5 +187,73 @@ describe("the explanations", () => {
     expect(explainChange(P({ surface: "powder" }), P({ surface: "lump" }))[0]).toMatch(/^Smaller surface area/);
     expect(explainChange(P(), P({ catalyst: true }))[0]).toMatch(/lower activation energy/);
     expect(explainChange(P(), P({ concentration: 2, temperature: 10 }))).toHaveLength(2);
+  });
+});
+
+describe("the initial rate", () => {
+  it("is the gradient of a straight start, and waits until the run has gone that far", () => {
+    const straight: Array<[number, number]> = Array.from({ length: 41 }, (_, i) => [i / 4, 3 * (i / 4)]);
+    expect(initialRate(straight, 5)).toBeCloseTo(3, 9);
+    expect(initialRate(straight.slice(0, 8), 5)).toBeNull();
+  });
+
+  it("is larger for a faster run, and is what the gas–time graph starts at", () => {
+    const run = (p: RateParams) => {
+      const sim = createSim(p, 3);
+      stepSim(sim, INITIAL_SPAN + 0.5);
+      return initialRate(sim.gas, INITIAL_SPAN)!;
+    };
+    const base = run(P({ surface: "powder" }));
+    expect(base).toBeGreaterThan(0);
+    expect(run(P({ surface: "powder", concentration: 2 }))).toBeGreaterThan(base);
+    expect(run(P({ surface: "powder", catalyst: true }))).toBeGreaterThan(base);
+  });
+});
+
+describe("hydrogen peroxide and a catalyst", () => {
+  const H = (solid: Solid, patch: Partial<RateParams> = {}) => P({ reaction: "peroxide", solid, ...patch });
+  const o2After = (p: RateParams, seconds: number, seed = 5) => {
+    const sim = createSim(p, seed);
+    stepSim(sim, seconds);
+    return sim;
+  };
+
+  it("the catalyst is not used up, and two molecules give one O₂", () => {
+    const sim = o2After(H("mno2"), 400);
+    expect(sim.done).toBe(true);
+    expect(sim.atoms.every((a) => a.alive)).toBe(true);
+    expect(sim.atoms.length).toBeGreaterThan(0);
+    expect(sim.effective).toBe(60);
+    expect(sim.gas[sim.gas.length - 1][1]).toBe(30);
+    expect(limiting(H("mno2"))).toEqual({ reagent: "hydrogen peroxide", finalGas: 30 });
+  });
+
+  it("MnO₂ is far the best; the control barely decomposes", () => {
+    const gas = (solid: Solid) => {
+      const g = o2After(H(solid), 10).gas;
+      return g[g.length - 1][1];
+    };
+    const none = gas("none");
+    expect(none).toBeLessThanOrEqual(1);
+    expect(gas("mno2")).toBeGreaterThan(gas("cuso4"));
+    expect(gas("cuso4")).toBeGreaterThan(none);
+    expect(gas("pb")).toBeGreaterThan(none);
+    expect(activationEnergy(H("mno2"))).toBeLessThan(activationEnergy(H("cuso4")));
+  });
+
+  it("copper(II) sulfate dissolves: no grains at the bottom, but it still catalyses", () => {
+    const sim = o2After(H("cuso4"), 10);
+    expect(sim.atoms).toHaveLength(0);
+    expect(sim.effective).toBeGreaterThan(2);
+  });
+
+  it("explains a change of catalyst, and won't compare different reactions", async () => {
+    const { conditionsLabel, explainChange } = await import("./explain");
+    expect(conditionsLabel(H("mno2"))).toBe("H₂O₂ 1 mol·dm⁻³, 25 °C, MnO₂");
+    const better = explainChange(H("none"), H("mno2"));
+    expect(better[0]).toMatch(/^Faster with manganese\(iv\) oxide/i);
+    expect(better[0]).toMatch(/lower activation energy/);
+    expect(better[0]).toMatch(/not used up/);
+    expect(explainChange(P(), H("mno2"))[0]).toMatch(/different reaction/);
   });
 });

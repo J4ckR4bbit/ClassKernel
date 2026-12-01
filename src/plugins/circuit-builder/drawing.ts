@@ -108,8 +108,10 @@ export function valueText(p: Part): string {
     case "cell":
       return p.r > 0 ? `emf = ${n(p.emf)} V; r = ${n(p.r)} Ω` : `${n(p.emf)} V`;
     case "resistor":
-    case "lamp":
       return `${n(p.R)} Ω`;
+    case "lamp":
+      // A filament lamp is labelled the way a bulb is sold: its rated pd.
+      return p.filament ? `${n(p.ratedV)} V` : `${n(p.R)} Ω`;
     case "rheostat":
       return `${n(Math.min(p.R, p.Rmax))} Ω`;
     case "fuse":
@@ -600,6 +602,8 @@ export function drawPaletteIcon(ctx: CanvasRenderingContext2D, type: PartType | 
     r: 0,
     cells: 2,
     R: 1,
+    filament: false,
+    ratedV: 2.5,
     Rmax: 1,
     closed: false,
     rating: 1,
