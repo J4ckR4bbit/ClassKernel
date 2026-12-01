@@ -163,9 +163,28 @@ export function electronsPerSecond(intensityPercent: number, e: Emission): numbe
   return e.emitted ? (PHOTONS_AT_FULL * intensityPercent) / 100 : 0;
 }
 
-/** The photocurrent, A: I = (electrons a second) × e. */
-export function photocurrent(intensityPercent: number, e: Emission): number {
-  return electronsPerSecond(intensityPercent, e) * EV;
+/** The stopping voltage, V: eV_s = Eₖ(max), so V_s = Eₖ(max)/e. Zero when nothing is emitted. */
+export function stoppingVoltage(e: Emission): number {
+  return e.ekMax / EV;
+}
+
+/**
+ * The fraction of the emitted electrons that reach the collector, with the
+ * battery at `volts` (the collector's potential relative to the metal). Zero or
+ * positive: all of them. Negative: the field turns back every electron with
+ * Eₖ < e|V|. The model spreads the electrons' kinetic energies evenly from 0 to
+ * Eₖ(max), so the current falls in a straight line and is just zero at V_s.
+ */
+export function fractionCollected(e: Emission, volts: number): number {
+  if (!e.emitted) return 0;
+  if (volts >= 0) return 1;
+  const vs = stoppingVoltage(e);
+  return vs <= 0 ? 0 : Math.max(0, 1 + volts / vs);
+}
+
+/** The photocurrent, A: I = (electrons a second reaching the collector) × e. */
+export function photocurrent(intensityPercent: number, e: Emission, volts = 0): number {
+  return electronsPerSecond(intensityPercent, e) * fractionCollected(e, volts) * EV;
 }
 
 // ---------- emission spectra ----------
@@ -217,6 +236,8 @@ export interface ElementSpectrum {
   glow: string;
   /** Strong visible lines, nm, with a relative brightness 0–1 (measured values). */
   lines: Array<[number, number]>;
+  /** A hot solid's light: every wavelength, no lines. */
+  continuous?: boolean;
 }
 
 /**
@@ -246,4 +267,22 @@ export const ELEMENTS: ElementSpectrum[] = [
 
 export function elementById(id: string): ElementSpectrum | undefined {
   return ELEMENTS.find((e) => e.id === id);
+}
+
+/**
+ * A filament lamp, for comparison: the hot tungsten gives out every
+ * wavelength, a continuous spectrum, brighter towards the red.
+ */
+export const FILAMENT_LAMP: ElementSpectrum = { id: "lamp", name: "Filament lamp", glow: "#ffe08a", lines: [], continuous: true };
+
+/** A filament's temperature, K: a household lamp's, about 2 800 K. */
+export const FILAMENT_T = 2800;
+
+/** How bright a hot filament is at this wavelength (Planck's law), relative to 750 nm, the visible's red end. */
+export function filamentBrightness(wavelengthNm: number, temperature = FILAMENT_T): number {
+  const planck = (l: number) => {
+    const m = l * 1e-9;
+    return 1 / (m ** 5 * (Math.exp((6.626e-34 * 2.998e8) / (m * 1.381e-23 * temperature)) - 1));
+  };
+  return planck(wavelengthNm) / planck(750);
 }

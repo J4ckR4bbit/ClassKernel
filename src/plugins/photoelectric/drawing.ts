@@ -23,6 +23,7 @@ import {
   Transition,
   band,
   colourName,
+  filamentBrightness,
   thresholdFrequency,
   wavelengthColour,
 } from "./photons";
@@ -64,6 +65,11 @@ export interface Electron {
   y: number;
   vx: number;
   vy: number;
+  /** Where it left the metal: one turned back is gone when it gets there again. */
+  x0: number;
+  /** Its acceleration in the battery's field (scene units a second²). */
+  ax: number;
+  ay: number;
 }
 export interface Flash {
   x: number;
@@ -133,7 +139,19 @@ function electronDot(ctx: CanvasRenderingContext2D, x: number, y: number, screen
  */
 export function drawCell(
   ctx: CanvasRenderingContext2D,
-  state: { wavelength: number; intensity: number; metalName: string; workFunction: number; emitted: boolean; current: number; currentText: string },
+  state: {
+    wavelength: number;
+    intensity: number;
+    metalName: string;
+    workFunction: number;
+    emitted: boolean;
+    current: number;
+    currentText: string;
+    /** The collector's potential relative to the metal, V. */
+    battery: number;
+    /** Emitted, but every electron turned back. */
+    turnedBack: boolean;
+  },
   photons: Photon[],
   electrons: Electron[],
   flashes: Flash[],
@@ -207,8 +225,12 @@ export function drawCell(
   const meter = { x: 660, y: 452, r: 28 };
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2;
+  // The battery, on the collector's lead: its short (−) plate towards the collector when the collector is negative.
+  const cell = { y: 424, gap: 9 };
   ctx.beginPath();
   ctx.moveTo(COLLECTOR.x, COLLECTOR.bottom);
+  ctx.lineTo(COLLECTOR.x, cell.y - cell.gap / 2);
+  ctx.moveTo(COLLECTOR.x, cell.y + cell.gap / 2);
   ctx.lineTo(COLLECTOR.x, meter.y);
   ctx.lineTo(meter.x - meter.r, meter.y);
   ctx.moveTo(meter.x + meter.r, meter.y);
@@ -220,6 +242,17 @@ export function drawCell(
   ctx.fillStyle = "#fff";
   ctx.fill();
   ctx.stroke();
+  const negativeUp = state.battery < 0;
+  const plate = (y: number, long: boolean) => {
+    ctx.lineWidth = long ? 2 : 5;
+    line(ctx, COLLECTOR.x - (long ? 17 : 9), y, COLLECTOR.x + (long ? 17 : 9), y);
+  };
+  ctx.strokeStyle = INK;
+  plate(cell.y - cell.gap / 2, !negativeUp);
+  plate(cell.y + cell.gap / 2, negativeUp);
+  ctx.lineWidth = 2;
+  const sign = (v: number) => formatFixed(v, 2).replace(/^-/, "−");
+  text(ctx, look.question ? "battery" : `battery ${sign(state.battery)} V`, COLLECTOR.x - 26, cell.y + 5, "right", 15, look.screen ? GREY : INK, "700");
   text(ctx, "µA", meter.x, meter.y + 12, "center", 13, INK, "700");
   ctx.lineWidth = 1;
   for (let k = 0; k <= 4; k++) {
@@ -263,7 +296,8 @@ export function drawCell(
     wavePacket(ctx, x, y, Math.atan2(path.to.y - path.from.y, path.to.x - path.from.x), period, light);
   }
   for (const e of electrons) electronDot(ctx, e.x, e.y, look.screen);
-  if (state.emitted && electrons.length) text(ctx, "photoelectrons", 640, 352, "center", 15, look.screen ? "#1565c0" : INK);
+  if (state.turnedBack && look.screen && !look.question) text(ctx, "every electron turned back", 632, 352, "center", 16, "#c62828", "700");
+  else if (state.emitted && electrons.length) text(ctx, state.battery < 0 ? "the slower electrons turn back" : "photoelectrons", state.battery < 0 ? 632 : 640, 352, "center", 15, look.screen ? "#1565c0" : INK);
   if (!state.emitted && look.screen && !look.question) text(ctx, "no electrons emitted", 640, 352, "center", 16, "#c62828", "700");
 }
 
@@ -537,10 +571,20 @@ const VIS_MIN = 380;
 const VIS_MAX = 750;
 
 /** A strip of the visible spectrum with lines at these wavelengths (and brightnesses 0–1). */
-function strip(ctx: CanvasRenderingContext2D, x0: number, x1: number, y0: number, h: number, lines: Array<[number, number]>, look: { screen: boolean }, ticks: boolean) {
+function strip(ctx: CanvasRenderingContext2D, x0: number, x1: number, y0: number, h: number, lines: Array<[number, number]>, look: { screen: boolean }, ticks: boolean, continuous = false) {
   const X = (l: number) => x0 + ((l - VIS_MIN) / (VIS_MAX - VIS_MIN)) * (x1 - x0);
   ctx.fillStyle = look.screen ? "#111" : "#fff";
   ctx.fillRect(x0, y0, x1 - x0, h);
+  if (continuous) {
+    // Every wavelength: an unbroken band of colour, dimmer towards the violet.
+    for (let x = Math.floor(x0); x < x1; x++) {
+      const l = VIS_MIN + ((x + 0.5 - x0) / (x1 - x0)) * (VIS_MAX - VIS_MIN);
+      ctx.globalAlpha = look.screen ? Math.min(1, 0.25 + 0.75 * Math.sqrt(filamentBrightness(l))) : 0.15 + 0.35 * filamentBrightness(l);
+      ctx.fillStyle = look.screen ? wavelengthColour(l) : "#555";
+      ctx.fillRect(x, y0 + 1, 1.5, h - 2);
+    }
+    ctx.globalAlpha = 1;
+  }
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.5;
   ctx.strokeRect(x0, y0, x1 - x0, h);
@@ -608,7 +652,7 @@ export function fingerprintsHeight(rows: number): number {
   return 46 + rows * 66 + 24;
 }
 
-/** The discharge tubes' line spectra, one strip each; a hidden one is named "?". */
+/** The discharge tubes' line spectra, one strip each, and a filament lamp's continuous one to compare; a hidden one is named "?". */
 export function drawFingerprints(ctx: CanvasRenderingContext2D, rows: Array<{ el: ElementSpectrum; hidden: boolean }>, look: { screen: boolean }) {
   const label = look.screen ? GREY : INK;
   text(ctx, "Each element's own lines: its emission spectrum", 40, 22, "left", 15, label, "700");
@@ -627,7 +671,7 @@ export function drawFingerprints(ctx: CanvasRenderingContext2D, rows: Array<{ el
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    text(ctx, hidden ? "?" : el.name, 100, y + 24, "center", 14, look.screen ? "#212121" : INK, "700");
-    strip(ctx, 190, SPEC_W - 40, y + 4, 40, el.lines, look, i === rows.length - 1);
+    text(ctx, hidden ? "?" : el.name, 100, y + 24, "center", el.name.length > 10 ? 13 : 14, look.screen ? "#212121" : INK, "700");
+    strip(ctx, 190, SPEC_W - 40, y + 4, 40, el.lines, look, i === rows.length - 1, el.continuous);
   });
 }

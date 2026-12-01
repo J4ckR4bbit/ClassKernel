@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ELEMENTS,
   EV,
+  FILAMENT_LAMP,
   H,
   METALS,
   allTransitions,
@@ -9,14 +10,18 @@ import {
   colourName,
   electronsPerSecond,
   emission,
+  filamentBrightness,
+  fractionCollected,
   frequencyOf,
   photocurrent,
+  stoppingVoltage,
   thresholdFrequency,
   thresholdWavelength,
   transition,
   wavelengthColour,
   wavelengthOf,
 } from "./photons";
+import { photoMemo } from "./memo";
 
 describe("light", () => {
   it("f = c/λ and back, with c = 3 × 10⁸ m·s⁻¹", () => {
@@ -157,5 +162,62 @@ describe("emission spectra", () => {
       }
       expect(Math.max(...el.lines.map(([, s]) => s))).toBe(1);
     }
+  });
+});
+
+describe("the stopping voltage (PE-03)", () => {
+  it("eV_s = Eₖ(max), and the current is just zero there", () => {
+    const e = emission(frequencyOf(300), 2.4);
+    const vs = stoppingVoltage(e);
+    expect(vs * 1.6e-19).toBeCloseTo(e.ekMax, 30);
+    expect(photocurrent(100, e, 0)).toBeCloseTo(10e-6, 12);
+    expect(photocurrent(100, e, 2)).toBeCloseTo(10e-6, 12);
+    expect(photocurrent(100, e, -vs / 2)).toBeCloseTo(5e-6, 12);
+    expect(photocurrent(100, e, -vs)).toBeCloseTo(0, 15);
+    expect(photocurrent(100, e, -vs - 0.5)).toBe(0);
+    // Slightly less negative than V_s: still a small current.
+    expect(fractionCollected(e, -vs + 0.01)).toBeGreaterThan(0);
+  });
+
+  it("depends on the frequency, not the intensity", () => {
+    const low = emission(frequencyOf(400), 2.1);
+    const high = emission(frequencyOf(300), 2.1);
+    expect(stoppingVoltage(high)).toBeGreaterThan(stoppingVoltage(low));
+    // Half the intensity: half the current at every battery voltage, the same zero.
+    expect(photocurrent(50, low, -0.3)).toBeCloseTo(photocurrent(100, low, -0.3) / 2, 15);
+    expect(fractionCollected(low, -stoppingVoltage(low))).toBeCloseTo(0, 12);
+  });
+
+  it("nothing emitted: no stopping voltage and no current", () => {
+    const below = emission(frequencyOf(700), 4.3);
+    expect(stoppingVoltage(below)).toBe(0);
+    expect(fractionCollected(below, 1)).toBe(0);
+  });
+
+  it("the memo works V_s from Eₖ(max): sodium at 250 nm needs 2,55 V", () => {
+    const steps = photoMemo({ frequency: frequencyOf(250), setBy: "wavelength", workFunction: 2.4, metalName: "Sodium", intensity: 60, battery: -1 });
+    const vs = steps.find((x) => x.head === "Stopping voltage");
+    expect(vs?.lines[0]).toMatch(/= 2,55 V$/);
+    expect(steps.find((x) => x.head === "How many")?.lines[1]).toMatch(/some are turned back/);
+  });
+});
+
+describe("a filament lamp's continuous spectrum (PE-04)", () => {
+  it("has light at every visible wavelength, brighter towards the red", () => {
+    expect(FILAMENT_LAMP.continuous).toBe(true);
+    expect(FILAMENT_LAMP.lines).toEqual([]);
+    expect(filamentBrightness(750)).toBeCloseTo(1, 12);
+    let before = 0;
+    for (let l = 380; l <= 750; l += 10) {
+      const b = filamentBrightness(l);
+      expect(b).toBeGreaterThan(before);
+      before = b;
+    }
+    // At about 2 800 K violet is a few times dimmer than red.
+    expect(filamentBrightness(400)).toBeLessThan(0.3);
+  });
+
+  it("is never the mystery tube: only the gases are", () => {
+    expect(ELEMENTS.some((e) => e.continuous)).toBe(false);
   });
 });

@@ -37,6 +37,7 @@ import {
   CUSTOM_METAL,
   ELEMENTS,
   EV,
+  FILAMENT_LAMP,
   HYDROGEN_LEVELS,
   METALS,
   colourName,
@@ -44,6 +45,7 @@ import {
   emission,
   frequencyOf,
   photocurrent,
+  stoppingVoltage,
   thresholdFrequency,
   transition,
   wavelengthOf,
@@ -129,19 +131,32 @@ export default function PhotoelectricView() {
             continue;
           }
           if (em.emitted) {
-            // Electrons leave at up to v_max; the drawing's speed pictures it.
-            const speed = (40 + 330 * Math.min(1.4, em.vMax / 1.2e6)) * (0.7 + 0.3 * Math.random());
+            // Electrons leave with Eₖ spread evenly up to Eₖ(max); the drawing's speed pictures it.
+            const share = Math.random();
+            const speed = (40 + 330 * Math.min(1.4, em.vMax / 1.2e6)) * (0.35 + 0.65 * Math.sqrt(share));
+            const x0 = path.to.x - 8;
             const tx = COLLECTOR.x + 6;
             const ty = COLLECTOR.top + 10 + Math.random() * (COLLECTOR.bottom - COLLECTOR.top - 20);
-            const d = Math.hypot(tx - path.to.x, ty - path.to.y);
-            electrons.current.push({ x: path.to.x - 8, y: path.to.y, vx: ((tx - path.to.x) / d) * speed, vy: ((ty - path.to.y) / d) * speed });
+            const d = Math.hypot(tx - x0, ty - path.to.y);
+            const ux = (tx - x0) / d;
+            const uy = (ty - path.to.y) / d;
+            // A uniform field: a negative collector takes eV of kinetic energy over the whole gap, so an
+            // electron with Eₖ = share × Eₖ(max) stops after share × V_s / |V| of it. A positive one speeds them up.
+            const volts = st.params.battery;
+            const vs = stoppingVoltage(em);
+            const a =
+              volts < 0 ? (vs > 0 && share > 0 ? -(speed * speed) / (2 * d * Math.min(50, (share * vs) / -volts)) : -(speed * speed) / (2 * 0.02 * d)) : Math.min(3, volts) * 250;
+            electrons.current.push({ x: x0, y: path.to.y, vx: ux * speed, vy: uy * speed, x0, ax: ux * a, ay: uy * a });
           } else flashes.current.push({ x: path.to.x - 4, y: path.to.y, age: 0 });
         }
         photons.current = keep;
         electrons.current = electrons.current.filter((el) => {
+          el.vx += el.ax * dt;
+          el.vy += el.ay * dt;
           el.x += el.vx * dt;
           el.y += el.vy * dt;
-          return el.x > COLLECTOR.x + 6;
+          // Collected, or turned back to the metal.
+          return el.x > COLLECTOR.x + 6 && el.x <= el.x0 + 1;
         });
         flashes.current = flashes.current.filter((f) => (f.age += dt) < 0.4);
         moved = photons.current.length > 0 || electrons.current.length > 0 || flashes.current.length > 0;
@@ -183,8 +198,10 @@ export default function PhotoelectricView() {
     const m = metalOf(st.params);
     const em = emission(st.params.frequency, m.workFunction);
     const intensity = lightOnRef.current ? st.params.intensity : 0;
-    const i = photocurrent(intensity, em);
+    const i = photocurrent(intensity, em, st.params.battery);
     return {
+      battery: st.params.battery,
+      turnedBack: em.emitted && intensity > 0 && i === 0,
       wavelength: wavelengthOf(st.params.frequency),
       intensity,
       metalName: m.name,
@@ -204,6 +221,7 @@ export default function PhotoelectricView() {
   const fingerprintRows = () => {
     const st = usePhotons.getState();
     const rows = ELEMENTS.filter((el) => st.options.shown.includes(el.id)).map((el) => ({ el, hidden: false }));
+    if (st.options.lamp) rows.push({ el: FILAMENT_LAMP, hidden: false });
     const mystery = st.mystery ? elementById(st.mystery) : undefined;
     if (mystery) rows.push({ el: mystery, hidden: !st.revealed });
     return rows;
@@ -304,12 +322,12 @@ export default function PhotoelectricView() {
   // ---------- panels ----------
 
   const steps = useMemo(
-    () => photoMemo({ frequency: p.frequency, setBy: p.setBy, workFunction: metal.workFunction, metalName: metal.name, intensity: lightOn ? p.intensity : 0 }),
-    [p.frequency, p.setBy, metal.workFunction, metal.name, p.intensity, lightOn],
+    () => photoMemo({ frequency: p.frequency, setBy: p.setBy, workFunction: metal.workFunction, metalName: metal.name, intensity: lightOn ? p.intensity : 0, battery: p.battery }),
+    [p.frequency, p.setBy, metal.workFunction, metal.name, p.intensity, lightOn, p.battery],
   );
   const lastT = s.last ? transition(s.last.from, s.last.to) : null;
   const hidden = "?";
-  const current = photocurrent(lightOn ? p.intensity : 0, e);
+  const current = photocurrent(lightOn ? p.intensity : 0, e, p.battery);
 
   const photoReadouts = (
     <div className="sim-readouts">
@@ -338,6 +356,12 @@ export default function PhotoelectricView() {
           v<sub>max</sub>
         </span>
         <span className="sim-readout-value">{q ? hidden : e.emitted ? `${sci(e.vMax)} m·s⁻¹` : "—"}</span>
+      </div>
+      <div className="sim-readout">
+        <span className="sim-readout-label">
+          Stopping voltage V<sub>s</sub>
+        </span>
+        <span className="sim-readout-value">{q ? hidden : e.emitted ? `${sig3(stoppingVoltage(e))} V` : "—"}</span>
       </div>
       <div className="sim-readout">
         <span className="sim-readout-label">Current</span>
@@ -429,6 +453,30 @@ export default function PhotoelectricView() {
         </p>
         <NumberField label="Intensity" unit="%" value={p.intensity} min={0} max={100} step={1} decimals={0} slider onChange={(v) => s.setParams({ intensity: Math.round(v) })} />
         <p className="muted sim-note">Intensity here is the number of photons arriving each second.</p>
+      </div>
+
+      <div className="panel">
+        <h3>The battery</h3>
+        <NumberField
+          label="Battery voltage"
+          unit="V"
+          allowNegative
+          value={p.battery}
+          min={-6}
+          max={3}
+          step={0.01}
+          decimals={2}
+          slider
+          onChange={(v) => s.setParams({ battery: Math.round(v * 100) / 100 })}
+        />
+        <div className="row sim-row">
+          <button className="small" disabled={p.battery === 0} onClick={() => s.setParams({ battery: 0 })}>
+            Set to 0 V
+          </button>
+        </div>
+        <p className="muted sim-note">
+          Negative: the collector repels the electrons and turns the slower ones back. Make it more negative until the current just drops to zero: that is the stopping voltage V<sub>s</sub>, and E<sub>k(max)</sub> = eV<sub>s</sub>.
+        </p>
       </div>
 
       <div className="panel">
@@ -593,6 +641,10 @@ export default function PhotoelectricView() {
               {el.name}
             </label>
           ))}
+          <label className="sim-check">
+            <input type="checkbox" checked={o.lamp} onChange={(ev) => s.setOptions({ lamp: ev.target.checked })} />
+            Filament lamp, to compare
+          </label>
           <div className="row sim-row">
             <button onClick={s.newMystery}>
               <Icon name="quiz" size={20} /> {s.mystery ? "Another mystery tube" : "Mystery tube"}
@@ -621,6 +673,8 @@ export default function PhotoelectricView() {
       <dd>More intense light: more photons a second, so more electrons a second (a bigger current) — but the same Eₖ(max).</dd>
       <dt>Frequency</dt>
       <dd>Higher frequency: more energy per photon, so a bigger Eₖ(max) — the number of electrons a second is unchanged.</dd>
+      <dt>Stopping voltage</dt>
+      <dd>Make the collector negative and increase the voltage until the current just drops to zero: eV<sub>s</sub> = Eₖ(max). A higher frequency needs a bigger V<sub>s</sub>; a brighter light does not.</dd>
       <dt>The graph</dt>
       <dd>Eₖ(max) against f is a straight line: gradient h, x-intercept f₀, y-intercept −W₀. Every metal's line has the same gradient.</dd>
       <dt>Significance</dt>
@@ -636,6 +690,8 @@ export default function PhotoelectricView() {
       <dd>In a discharge tube, the gas's atoms are excited: their electrons move to higher energy levels. As an electron returns to a lower energy level, the energy difference is given out as a photon, E = hf = ΔE.</dd>
       <dt>Lines</dt>
       <dd>The levels have fixed energies, so only certain energy differences — and so only certain frequencies — are possible: a line spectrum, not a continuous one.</dd>
+      <dt>Continuous</dt>
+      <dd>A hot solid — a filament lamp — gives out every wavelength: a continuous spectrum with no gaps. A gas in a discharge tube gives out only certain wavelengths: bright lines on a dark background.</dd>
       <dt>Fingerprints</dt>
       <dd>Every element has its own energy levels, so its own set of lines: its emission spectrum identifies it.</dd>
       <dt>In words</dt>
