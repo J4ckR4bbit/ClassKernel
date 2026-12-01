@@ -7,7 +7,7 @@
 // tested without a browser.
 
 import { MAX_CANVAS_PX, mm } from "../png";
-import { formatFixed, formatSigFigs } from "../numbers";
+import { formatFixed, formatSigFigs, superscript } from "../numbers";
 import { Scale, formatTick, niceScale, tickValues } from "../scale";
 
 export interface Reading {
@@ -101,9 +101,15 @@ export function fitLine(points: Reading[], throughOrigin = false): FitResult | n
   }
   if (sxx === 0) return null;
   const gradient = sxy / sxx;
+  // Readings on a line through the origin leave an intercept of about 10⁻¹⁶
+  // behind in floating point, which would print as "−4,44 × 10⁻¹⁶ V". Anything
+  // under a billionth of the spread of the readings is that residue: zero.
+  const ys = pts.map((p) => p.y);
+  const residue = 1e-9 * (Math.max(...ys) - Math.min(...ys));
+  const intercept = meanY - gradient * meanX;
   return {
     gradient,
-    intercept: meanY - gradient * meanX,
+    intercept: Math.abs(intercept) < residue ? 0 : intercept,
     r2: syy === 0 ? 1 : (sxy * sxy) / (sxx * syy),
     n,
     throughOrigin,
@@ -217,10 +223,61 @@ export function axisCaption(label: string, unit: string): string {
   return unit ? `${label} (${unit})` : label;
 }
 
-/** "gradient = 2,45 N/m · intercept = 0,10 N · R² = 0,998" */
+type UnitFactor = [symbol: string, power: number];
+
+const SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+
+/** "⁻²" → −2: superscript() from numbers.ts, the other way round. */
+function fromSuperscript(text: string): number {
+  return Number([...text].map((c) => (c === "⁻" ? "-" : SUPERSCRIPT_DIGITS.indexOf(c))).join(""));
+}
+
+/**
+ * A unit written the IUPAP way — symbols joined by a middle dot, each with an
+ * optional superscript power, "kg·m·s⁻²" — as its factors. Null for a unit
+ * written any other way ("m/s", "s^2").
+ */
+function unitFactors(unit: string): UnitFactor[] | null {
+  const factors: UnitFactor[] = [];
+  for (const part of unit.split(/\s*[·⋅]\s*/)) {
+    const match = /^([\p{L}\p{M}°%]+)(⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?$/u.exec(part);
+    if (!match) return null;
+    factors.push([match[1], match[2] ? fromSuperscript(match[2]) : 1]);
+  }
+  return factors;
+}
+
+function writeUnit(factors: UnitFactor[]): string {
+  return factors.map(([symbol, power]) => (power === 1 ? symbol : symbol + superscript(power))).join("·");
+}
+
+/**
+ * The gradient's unit, the y unit over the x unit, in IUPAP notation: "V·A⁻¹",
+ * "N·m⁻¹", and "m·s⁻²" for metres against seconds squared. Each factor of a
+ * compound x unit is inverted ("N" against "m·s⁻²" is "N·m⁻¹·s²"), a symbol on
+ * both axes is gathered into one ("m·s⁻¹" against "s" is "m·s⁻²"), and a unit
+ * against itself leaves none. A unit written another way is kept whole, in
+ * brackets: "J·(m/s)⁻¹". Empty unless both axes have a unit.
+ */
+export function gradientUnit(yUnit: string, xUnit: string): string {
+  const y = yUnit.trim();
+  const x = xUnit.trim();
+  if (!y || !x) return "";
+  const over = unitFactors(y);
+  const under = unitFactors(x)?.map(([symbol, power]): UnitFactor => [symbol, -power]);
+  if (over && under) {
+    // Each symbol's powers added up, in the order the symbols first appear.
+    const powers = new Map<string, number>();
+    for (const [symbol, power] of [...over, ...under]) powers.set(symbol, (powers.get(symbol) ?? 0) + power);
+    return writeUnit([...powers].filter(([, power]) => power !== 0));
+  }
+  return `${over ? y : `(${y})`}·${under ? writeUnit(under) : `(${x})⁻¹`}`;
+}
+
+/** "gradient = 2,45 N·m⁻¹ · intercept = 0,10 N · R² = 0,998" */
 export function describeFit(fit: FitResult, v: PlotSettings): string {
-  const gradientUnit = v.yUnit && v.xUnit ? ` ${v.yUnit}/${v.xUnit}` : "";
-  const parts = [`gradient = ${formatSigFigs(fit.gradient)}${gradientUnit}`];
+  const unit = gradientUnit(v.yUnit, v.xUnit);
+  const parts = [`gradient = ${formatSigFigs(fit.gradient)}${unit ? ` ${unit}` : ""}`];
   if (!fit.throughOrigin) {
     parts.push(`intercept = ${formatSigFigs(fit.intercept)}${v.yUnit ? ` ${v.yUnit}` : ""}`);
   } else {

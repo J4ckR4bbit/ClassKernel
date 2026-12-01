@@ -9,11 +9,26 @@ import {
   fileNameFor,
   fitLine,
   fitSegment,
+  gradientUnit,
   parseReadings,
   project,
 } from "./plot";
 
 const plot = (patch: Partial<PlotSettings> = {}): PlotSettings => ({ ...DEFAULT_PLOT, ...patch });
+
+/**
+ * Ohm's law: V (y, in V) against I (x, in A). Worked exactly, the line through
+ * them meets the origin — mean V 1,76 = gradient 5,028… × mean I 0,35 — but in
+ * floating point the intercept comes out as −4,44 × 10⁻¹⁶.
+ */
+const OHM: Reading[] = [
+  { x: 0.1, y: 0.52 },
+  { x: 0.2, y: 0.98 },
+  { x: 0.3, y: 1.53 },
+  { x: 0.4, y: 1.97 },
+  { x: 0.5, y: 2.55 },
+  { x: 0.6, y: 3.01 },
+];
 
 describe("line of best fit", () => {
   it("recovers the gradient and intercept of a line the readings lie on", () => {
@@ -54,6 +69,20 @@ describe("line of best fit", () => {
     // Σxy/Σx² for these readings.
     expect(forced.gradient).toBeCloseTo((1 * 2.1 + 2 * 3.9 + 3 * 6.2) / (1 + 4 + 9), 10);
     expect(free.intercept).not.toBe(0);
+  });
+
+  it("takes an intercept that is zero but for rounding as zero", () => {
+    const fit = fitLine(OHM)!;
+    expect(fit.intercept).toBe(0);
+    expect(fit.gradient).toBeCloseTo(0.88 / 0.175, 10); // Sxy / Sxx
+  });
+
+  it("keeps an intercept that is small but real, whatever the size of the readings", () => {
+    const higher = OHM.map((p) => ({ x: p.x, y: p.y + 0.01 }));
+    expect(fitLine(higher)!.intercept).toBeCloseTo(0.01, 10);
+    // Currents of a few nanoamps: 0,1 nA is a real part of readings that size.
+    const nano: Reading[] = [1, 2, 3, 4].map((x) => ({ x, y: 2e-9 * x + 1e-10 }));
+    expect(fitLine(nano)!.intercept).toBeCloseTo(1e-10, 20);
   });
 
   it("refuses a fit it can't make", () => {
@@ -153,8 +182,15 @@ describe("captions", () => {
       { x: 2, y: 5 },
     ])!;
     const line = describeFit(fit, plot({ xUnit: "m", yUnit: "N" }));
-    expect(line).toContain("gradient = 2,5 N/m");
+    expect(line).toContain("gradient = 2,5 N·m⁻¹");
     expect(line).toContain("n = 2");
+  });
+
+  it("prints a zero intercept as 0, not as rounding residue", () => {
+    const line = describeFit(fitLine(OHM)!, plot({ xUnit: "A", yUnit: "V" }));
+    expect(line).toContain("gradient = 5,03 V·A⁻¹");
+    expect(line).toContain("intercept = 0 V");
+    expect(line).not.toContain("× 10");
   });
 
   it("says so when the line was forced through the origin", () => {
@@ -165,6 +201,44 @@ describe("captions", () => {
   it("names the file after the title", () => {
     expect(fileNameFor(plot({ title: "Force vs extension" }))).toBe("force_vs_extension.png");
     expect(fileNameFor(plot())).toBe("practical_graph.png");
+  });
+});
+
+describe("the gradient's unit", () => {
+  it("writes y over x with a middle dot and a negative power, the IUPAP way", () => {
+    expect(gradientUnit("V", "A")).toBe("V·A⁻¹");
+    expect(gradientUnit("N", "m")).toBe("N·m⁻¹");
+    expect(gradientUnit("cm³", "K")).toBe("cm³·K⁻¹");
+  });
+
+  it("turns round the power an x unit already has", () => {
+    expect(gradientUnit("m", "s²")).toBe("m·s⁻²"); // distance against time squared
+    expect(gradientUnit("kPa", "cm⁻³")).toBe("kPa·cm³"); // pressure against 1/V
+  });
+
+  it("inverts each factor of a compound x unit", () => {
+    expect(gradientUnit("N", "m·s⁻²")).toBe("N·m⁻¹·s²"); // force against acceleration
+    expect(gradientUnit("J", "m²·s⁻²")).toBe("J·m⁻²·s²"); // kinetic energy against v²
+  });
+
+  it("gathers a symbol on both axes into one", () => {
+    expect(gradientUnit("m·s⁻¹", "s")).toBe("m·s⁻²"); // velocity against time
+    expect(gradientUnit("kg·m·s⁻¹", "m·s⁻¹")).toBe("kg"); // momentum against velocity
+    expect(gradientUnit("mol·dm⁻³·s⁻¹", "mol·dm⁻³")).toBe("s⁻¹");
+    // Friction against the normal force: μ has no unit.
+    expect(gradientUnit("N", "N")).toBe("");
+  });
+
+  it("keeps a unit written another way whole, in brackets", () => {
+    expect(gradientUnit("J", "m/s")).toBe("J·(m/s)⁻¹");
+    expect(gradientUnit("m/s", "s")).toBe("(m/s)·s⁻¹");
+    expect(gradientUnit("m", "s^2")).toBe("m·(s^2)⁻¹");
+  });
+
+  it("is left off until both axes have a unit", () => {
+    expect(gradientUnit("N", "")).toBe("");
+    expect(gradientUnit("", "m")).toBe("");
+    expect(gradientUnit(" ", "m")).toBe("");
   });
 });
 
