@@ -8,7 +8,7 @@ import Icon from "../../components/Icon";
 import Segmented from "../../components/Segmented";
 import { printCanvas, sizeCanvas } from "../shared/canvas";
 import { Memo, NumberField, Sub } from "../shared/SimControls";
-import { EXAMPLES, Kind, Plan, plan, stateAt } from "./collisions";
+import { EXAMPLES, Kind, Plan, impulseOf, plan, stateAt } from "./collisions";
 import { GRAPH_H, GRAPH_W, SKETCH_H, SKETCH_W, drawGraphs, drawSketch } from "./drawing";
 import { Positive, direction, memo, n2 } from "./memo";
 import { useCollisions } from "./collisionStore";
@@ -95,7 +95,7 @@ export default function CollisionsView() {
     s.setRunning(!running);
   };
   const compareDouble = () => {
-    s.hold(out.dpB, p.contactTime, `Δt = ${formatNumber(p.contactTime, 3)} s`);
+    s.hold(impulseOf(p, out), p.contactTime, `Δt = ${formatNumber(p.contactTime, 3)} s`);
     const held = useCollisions.getState().held;
     s.setParams({ contactTime: Math.min(2, p.contactTime * 2) });
     useCollisions.setState({ held });
@@ -146,7 +146,31 @@ export default function CollisionsView() {
   const steps = useMemo(() => memo(p, out, o.positive), [p, out, o.positive]);
   const hidden = "?";
   const verdict = !out.collides ? "No collision" : !out.possible ? "Impossible" : out.verdict === "elastic" ? "Elastic" : out.verdict === "inelastic" ? "Inelastic" : "Explosion: Eₖ gained";
-  const readouts = (
+  const wall = p.kind === "wall";
+  const readouts = wall ? (
+    <div className="sim-readouts">
+      <div className="sim-readout">
+        <span className="sim-readout-label">p before</span>
+        <span className="sim-readout-value">{n2(sg * out.pBefore)} kg·m·s⁻¹</span>
+      </div>
+      <div className="sim-readout">
+        <span className="sim-readout-label">p after</span>
+        <span className="sim-readout-value">{q || !out.possible ? hidden : `${n2(sg * out.pAfter)} kg·m·s⁻¹`}</span>
+      </div>
+      <div className="sim-readout">
+        <span className="sim-readout-label">Impulse on the cart (Δp)</span>
+        <span className="sim-readout-value">{q || !out.possible || !out.collides ? hidden : `${n2(sg * out.dpA)} N·s`}</span>
+      </div>
+      <div className="sim-readout">
+        <span className="sim-readout-label">Average force</span>
+        <span className="sim-readout-value">{q || !out.possible || !out.collides ? hidden : `${n2(sg * out.forceA)} N`}</span>
+      </div>
+      <div className="sim-readout">
+        <span className="sim-readout-label">The bounce</span>
+        <span className="sim-readout-value">{q ? hidden : verdict}</span>
+      </div>
+    </div>
+  ) : (
     <div className="sim-readouts">
       <div className="sim-readout">
         <span className="sim-readout-label">Σp before</span>
@@ -236,10 +260,13 @@ export default function CollisionsView() {
               <option value="elastic">An elastic collision</option>
               <option value="given">A's velocity after is given</option>
               <option value="explosion">A spring pushes them apart</option>
+              <option value="wall">A bounces off a fixed end stop</option>
             </select>
             <NumberField label="Mass of A" unit="kg" value={p.massA} min={0.01} max={100000} step={0.1} onChange={(v) => s.setParams({ massA: v })} />
-            <NumberField label="Mass of B" unit="kg" value={p.massB} min={0.01} max={100000} step={0.1} onChange={(v) => s.setParams({ massB: v })} />
-            {explosion ? (
+            {!wall && <NumberField label="Mass of B" unit="kg" value={p.massB} min={0.01} max={100000} step={0.1} onChange={(v) => s.setParams({ massB: v })} />}
+            {wall ? (
+              <NumberField label="Velocity of A before" unit="m·s⁻¹" value={display(p.uA)} min={-50} max={50} step={0.1} allowNegative onChange={(v) => s.setParams({ uA: set(v) })} />
+            ) : explosion ? (
               <NumberField label="Velocity of both before" unit="m·s⁻¹" value={display(p.uA)} min={-50} max={50} step={0.1} allowNegative onChange={(v) => s.setParams({ uA: set(v), uB: set(v) })} />
             ) : (
               <>
@@ -247,10 +274,12 @@ export default function CollisionsView() {
                 <NumberField label="Velocity of B before" unit="m·s⁻¹" value={display(p.uB)} min={-50} max={50} step={0.1} allowNegative onChange={(v) => s.setParams({ uB: set(v) })} />
               </>
             )}
-            {(p.kind === "given" || explosion) && (
+            {(p.kind === "given" || explosion || wall) && (
               <NumberField label="Velocity of A after" unit="m·s⁻¹" value={display(p.vAGiven)} min={-50} max={50} step={0.1} allowNegative onChange={(v) => s.setParams({ vAGiven: set(v) })} />
             )}
-            <p className="muted sim-note">Velocities with their signs: {sgLabel}. A starts on the left, B on the right.</p>
+            <p className="muted sim-note">
+              Velocities with their signs: {sgLabel}. {wall ? "The cart starts on the left; the end stop is fixed on the right, so bouncing back is a negative velocity when right is positive." : "A starts on the left, B on the right."}
+            </p>
             <NumberField label="Contact time, Δt" unit="s" value={p.contactTime} min={0.001} max={2} step={0.01} onChange={(v) => s.setParams({ contactTime: v })} />
           </div>
 
@@ -263,7 +292,7 @@ export default function CollisionsView() {
             </div>
             {s.held && (
               <div className="row sim-row">
-                <span className="muted sim-note">Dashed: the force on B at {s.held.label}.</span>
+                <span className="muted sim-note">Dashed: the force on {wall ? "the cart" : "B"} at {s.held.label}.</span>
                 <button className="small" onClick={s.clearHeld}>
                   Clear the dashed graph
                 </button>
@@ -310,7 +339,7 @@ export default function CollisionsView() {
               ref={sketchRef}
               className="sim-canvas sim-picture"
               role="img"
-              aria-label={`Trolley A (${formatNumber(p.massA, 3)} kg) and trolley B (${formatNumber(p.massB, 3)} kg) on a frictionless track`}
+              aria-label={wall ? `A cart (${formatNumber(p.massA, 3)} kg) and a fixed end stop on a frictionless track` : `Trolley A (${formatNumber(p.massA, 3)} kg) and trolley B (${formatNumber(p.massB, 3)} kg) on a frictionless track`}
             />
           </div>
           <div className="sim-canvas-box">
@@ -340,8 +369,8 @@ export default function CollisionsView() {
                 {out.collides && out.possible && (
                   <p className="muted sim-note">
                     In this model the force rises and falls smoothly through the contact (half a sine wave), so its peak is π/2 times the average:{" "}
-                    {n2(Math.abs((Math.PI / 2) * out.forceB))} N here. A after: {n2(sg * out.vA)} m·s⁻¹ ({direction(out.vA)}); B after: {n2(sg * out.vB)} m·s⁻¹ (
-                    {direction(out.vB)}).
+                    {n2(Math.abs((Math.PI / 2) * (wall ? out.forceA : out.forceB)))} N here. A after: {n2(sg * out.vA)} m·s⁻¹ ({direction(out.vA)})
+                    {wall ? "." : `; B after: ${n2(sg * out.vB)} m·s⁻¹ (${direction(out.vB)}).`}
                   </p>
                 )}
               </>

@@ -38,8 +38,17 @@ export interface Part {
   r: number;
   /** Cell: how many cells the symbol draws (a battery of 2 or 3 looks like one on paper). */
   cells: number;
-  /** Resistor and lamp: resistance in Ω. Rheostat: its setting now. */
+  /** Resistor and lamp: resistance in Ω (a filament lamp: when working at its rated pd). Rheostat: its setting now. */
   R: number;
+  /**
+   * Lamp: a filament lamp, not ohmic. Its filament heats as it carries more
+   * current and its resistance rises, from about a fifth of R cold to R at
+   * its rated pd (see filamentResistance in solve.ts). Off by default: the
+   * IEB treats lamps as ohmic.
+   */
+  filament: boolean;
+  /** Filament lamp: the pd it is made to work at, V (a "2,5 V bulb"). */
+  ratedV: number;
   /** Rheostat: its largest resistance in Ω. */
   Rmax: number;
   /** Switch: closed. */
@@ -68,7 +77,7 @@ export const EMPTY: Circuit = { parts: [], wires: [], glowAt: 1 };
 export const PART_INFO: Record<PartType, { name: string; prefix: string; hint: string }> = {
   cell: { name: "Cell / battery", prefix: "", hint: "emf and internal resistance; the long plate is +" },
   resistor: { name: "Resistor", prefix: "R", hint: "a fixed resistance" },
-  lamp: { name: "Lamp", prefix: "L", hint: "ohmic: its resistance stays the same" },
+  lamp: { name: "Lamp", prefix: "L", hint: "ohmic: its resistance stays the same (or a filament lamp, whose resistance rises as it heats)" },
   rheostat: { name: "Rheostat", prefix: "", hint: "a variable resistor" },
   ammeter: { name: "Ammeter", prefix: "A", hint: "ideal: no resistance" },
   voltmeter: { name: "Voltmeter", prefix: "V", hint: "ideal: infinite resistance" },
@@ -137,6 +146,8 @@ export function defaultPart(type: PartType, id: string, x: number, y: number, ro
     r: 0,
     cells: type === "cell" ? 2 : 1,
     R: type === "lamp" ? 4 : type === "rheostat" ? 10 : 10,
+    filament: false,
+    ratedV: 2.5,
     Rmax: 20,
     closed: false,
     rating: 2,
@@ -458,6 +469,8 @@ export function fromFile(text: string | null): Circuit | null {
           r: num(r.r, base.r, 0, 1e6),
           cells: Math.round(num(r.cells, base.cells, 1, 4)),
           R: num(r.R, base.R, 0, 1e7),
+          filament: type === "lamp" && r.filament === true,
+          ratedV: num(r.ratedV, base.ratedV, 0.01, 1e4),
           Rmax: num(r.Rmax, base.Rmax, 0, 1e7),
           closed: r.closed === true,
           rating: num(r.rating, base.rating, 1e-3, 1e4),

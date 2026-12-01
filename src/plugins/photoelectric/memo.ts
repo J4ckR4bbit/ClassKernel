@@ -16,8 +16,10 @@ import {
   electronsPerSecond,
   emission,
   levelEnergy,
+  fractionCollected,
   photocurrent,
   seriesName,
+  stoppingVoltage,
   thresholdFrequency,
   wavelengthOf,
 } from "./photons";
@@ -51,6 +53,8 @@ export interface LightSetting {
   workFunction: number;
   metalName: string;
   intensity: number;
+  /** The battery: the collector's potential relative to the metal, V. */
+  battery: number;
 }
 
 export function photoMemo(s: LightSetting): MemoStep[] {
@@ -110,12 +114,26 @@ export function photoMemo(s: LightSetting): MemoStep[] {
       lines: [`E_{K(max)} = ½mv_{max}²`, `v_{max} = √(2E_{K(max)}/m) = √(2(${sci(e.ekMax)})/(9,1 × 10⁻³¹)) = ${sci(e.vMax)} m·s⁻¹`],
     });
   }
+  const vs = stoppingVoltage(e);
+  steps.push({
+    head: "Stopping voltage",
+    lines: [
+      `eV_s = E_{K(max)}, so V_s = E_{K(max)}/e = (${sci(e.ekMax)})/(1,6 × 10⁻¹⁹) = ${sig3(vs)} V`,
+      "With the collector made negative, only the electrons with E_K > eV reach it. At V_s even the fastest are turned back just before the collector: the current is just zero.",
+    ],
+  });
   const n = electronsPerSecond(s.intensity, e);
+  const reach = fractionCollected(e, s.battery);
   steps.push({
     head: "How many",
     lines: [
-      `At ${formatNumber(s.intensity, 0)} % intensity: ${sci(n)} electrons a second, so I = (${sci(n)})(1,6 × 10⁻¹⁹) = ${formatFixed(photocurrent(s.intensity, e) * 1e6, 1)} µA.`,
-      "More intense light means more photons a second, so more electrons a second — but each still has the same E_{K(max)}.",
+      `At ${formatNumber(s.intensity, 0)} % intensity: ${sci(n)} electrons a second leave the metal.`,
+      s.battery < 0
+        ? reach > 0
+          ? `With the battery at ${formatFixed(s.battery, 2).replace(/^-/, "−")} V, some are turned back: I = ${formatFixed(photocurrent(s.intensity, e, s.battery) * 1e6, 1)} µA.`
+          : `With the battery at ${formatFixed(s.battery, 2).replace(/^-/, "−")} V (beyond −V_s), every electron is turned back: I = 0.`
+        : `All reach the collector, so I = (${sci(n)})(1,6 × 10⁻¹⁹) = ${formatFixed(photocurrent(s.intensity, e) * 1e6, 1)} µA.`,
+      "More intense light means more photons a second, so more electrons a second — but each still has the same E_{K(max)}, so the same V_s.",
     ],
   });
   return steps;

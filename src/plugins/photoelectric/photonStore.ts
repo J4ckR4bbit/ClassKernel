@@ -21,6 +21,8 @@ export interface PhotoParams {
   intensity: number;
   /** A second metal's line on the graph, or "" for none. */
   compareId: string;
+  /** The battery between the metal and the collector, V: the collector's potential relative to the metal. Negative repels the electrons. */
+  battery: number;
 }
 
 export interface PhotoOptions {
@@ -34,6 +36,8 @@ export interface PhotoOptions {
   energies: boolean;
   /** Elements whose fingerprints are shown. */
   shown: string[];
+  /** A filament lamp's continuous spectrum under them, to compare. */
+  lamp: boolean;
 }
 
 export const DEFAULT_PARAMS: PhotoParams = {
@@ -43,6 +47,7 @@ export const DEFAULT_PARAMS: PhotoParams = {
   setBy: "wavelength",
   intensity: 60,
   compareId: "",
+  battery: 0,
 };
 
 const DEFAULT_OPTIONS: PhotoOptions = {
@@ -55,6 +60,7 @@ const DEFAULT_OPTIONS: PhotoOptions = {
   toScale: false,
   energies: true,
   shown: ELEMENTS.map((e) => e.id),
+  lamp: true,
 };
 
 const PARAMS_KEY = "classkernel.photoelectric.params";

@@ -241,10 +241,15 @@ works the memo the IEB way.
 
 - **Example** starts from one of the usual questions: A catches B and they stick together; a head-on collision; an
   elastic collision of equal masses (they swap velocities); a light ball bouncing off a heavy one; A's velocity after
-  is given, find B's; a spring pushes two trolleys apart; a car runs into a truck.
+  is given, find B's; a spring pushes two trolleys apart; a car runs into a truck; a cart bounces off a fixed end
+  stop.
 - Or choose **what happens** yourself: *they stick together*, *an elastic collision*, *A's velocity after is given* (as
-  the papers usually give it) or *a spring pushes them apart* — with the two **masses**, the **velocities before**
-  (with their signs) and, where it is given, **A's velocity after**.
+  the papers usually give it), *a spring pushes them apart* or *A bounces off a fixed end stop* — with the two
+  **masses**, the **velocities before** (with their signs) and, where it is given, **A's velocity after**.
+- **A bounces off a fixed end stop** is the impulse practical: one cart, no B. Its momentum is not conserved — the
+  stop exerts an external force — so the graphs and the memo follow the cart alone: Δp = m(v_f − v_i), the impulse
+  F_netΔt = Δp, the average force on the cart and (Newton's third law) on the stop, and the kinetic energy lost in
+  the bounce.
 - **Contact time, Δt** — how long they push on each other.
 
 **Running it.** **Run** plays the run: they approach, collide — slowed down through the contact so the class can see
@@ -333,6 +338,9 @@ the wires.
   **Ctrl+Y** redoes; the arrows move the whole circuit.
 - The selected part's panel sets its label (digits after a letter print as a subscript: R1 → R₁), its value and
   whether the value is printed beside it (12 Ω, emf = 12 V; r = 1 Ω, 2 A).
+- A lamp can be ticked as a **filament lamp**: not ohmic. Give its working resistance at its rated pd; cold, it has
+  about a fifth of that, and its resistance rises with the current, so its V–I graph curves. The panel shows its
+  **resistance now** (V/I).
 
 **Running** (the **Run** button)
 
@@ -355,10 +363,12 @@ ends or a missing cell.
 **Examples** — the shapes the papers keep using, with fresh values: series lamps with an ammeter and a voltmeter
 (G08–G09); lamps in series and parallel with a switch (G09); parallel resistors with an ammeter per branch (G09–G10);
 internal resistance — emf, terminal voltage and lost volts (G12); two switches (G11–G12); a rheostat and a lamp
-(G11); diodes (G12); a fuse in the main line (G08); and meters connected the wrong way round (a voltmeter in
+(G11); diodes (G12); a fuse in the main line (G08); Ohm's law with a filament lamp, a rheostat and the meters, to
+show it is not ohmic (G10); and meters connected the wrong way round (a voltmeter in
 series, an ammeter across a lamp). Loading one replaces the circuit; Undo brings yours back.
 
-**The physics** is the exam's: ideal meters (an ammeter has no resistance, a voltmeter infinite), ohmic lamps,
+**The physics** is the exam's: ideal meters (an ammeter has no resistance, a voltmeter infinite), ohmic lamps
+(unless ticked as a filament lamp),
 ideal diodes (they conduct only along the arrow, with no voltage drop) and plain wire with no resistance — so a wire
 across a part shorts it out, and a voltmeter in series reads the emf while nothing flows. The circuit is solved by
 nodal analysis; a cell with no internal resistance and nothing but wire across it is reported as a short circuit
@@ -393,9 +403,14 @@ candidate gets.
   and −W₀ where it meets the energy axis (*Extend the line*), the light now marked on it; **Compare with** another metal
   draws its parallel line. Or **Eₖ(max) against intensity** (flat) and **current against intensity** (through the
   origin). Energy in J or eV; *Show the gradient (h)* adds a gradient triangle.
+- **The battery** between the metal and the collector, from −6 V to +3 V: the stopping-voltage practical. Make it
+  negative and the collector repels the electrons — the slower ones slow down and turn back, and the current falls.
+  Make it more negative until the current **just drops to zero**: that is the **stopping voltage**, V_s, and
+  Eₖ(max) = eV_s. A brighter light gives a bigger current but the same V_s; a higher frequency needs a bigger one.
+  (The model spreads the electrons' kinetic energies evenly up to Eₖ(max), so the current falls in a straight line.)
 - **The memo**: nm to m and f = c/λ (or λ = c/f), E = hf in J and eV, W₀ in J, f₀ and λ₀, the comparison that decides
-  whether electrons are emitted, E = W₀ + Eₖ(max), v_max from Eₖ(max) = ½mv², and the electrons a second at that
-  intensity. **Exam points** sum up what the examiners look for (electrons not atoms; compare f with f₀ or E with W₀;
+  whether electrons are emitted, E = W₀ + Eₖ(max), v_max from Eₖ(max) = ½mv², the stopping voltage V_s = Eₖ(max)/e,
+  and the electrons a second at that intensity — and how many reach the collector. **Exam points** sum up what the examiners look for (electrons not atoms; compare f with f₀ or E with W₀;
   intensity versus frequency; the significance of the effect).
 
 ![Hydrogen's energy levels after five falls, and the line spectrum they make](../images/emission-spectra.png)
@@ -411,9 +426,12 @@ candidate gets.
 - The memo for the last fall: ΔE = E(upper) − E(lower) in eV and J, f = E/h, λ = c/f in m and nm, the colour and the
   series. (With the data sheet's rounded constants the red line comes out at 655 nm; measured, it is 656 nm.)
 - **Element fingerprints**: the line spectra of hydrogen, helium, neon, sodium and mercury tubes (measured lines), with
-  the tube glowing its colour. **Mystery tube** adds an unnamed spectrum for the class to identify; **Reveal** names it.
+  the tube glowing its colour, and a **filament lamp, to compare**: a hot solid's continuous spectrum, every colour
+  with no gaps, brighter towards the red. **Mystery tube** adds an unnamed spectrum (always a gas) for the class to
+  identify; **Reveal** names it.
 
-**Question mode** hides the photon energy, Eₖ(max), v_max, the current and the memos; **Show to class** fills the screen
+**Question mode** hides the photon energy, Eₖ(max), v_max, the stopping voltage, the current, the battery's value
+and the memos; **Show to class** fills the screen
 with the pictures and a small bar of buttons. **Save the photocell…**, **Save the graph…**, **Save the levels…** and
 **Save the spectrum…** save black-and-white 300 dpi PNGs. Photons and electrons keep moving even when Windows is set to
 show fewer animations. The set-up is remembered on this computer; nothing is saved to your data.
@@ -421,7 +439,8 @@ show fewer animations. The set-up is remembered on this computer; nothing is sav
 ## Reaction rates
 
 Collision theory for the Grade 11 and 12 rates work in Paper 2: a metal reacting with an acid (like magnesium in
-hydrochloric acid), seen as particles, with the two graphs the papers draw.
+hydrochloric acid) — or hydrogen peroxide decomposing on a catalyst — seen as particles, with the two graphs the
+papers draw.
 
 ![A run at 75 °C beside one kept at 25 °C: the beaker, the Maxwell–Boltzmann curves and the gas formed](../images/reaction-rates.png)
 
@@ -438,6 +457,11 @@ wrong way round* (purple). A key beside the beaker says which is which.
 - **Acid concentration** (0,5–2 mol·dm⁻³) and **the metal** — *one lump*, *six pieces* or a *powder*, the same number of
   atoms each way, so more exposed — start a new run.
 - **Run**, **Pause** and **Reset**; **speed** ×1 to ×8.
+- **The reaction**: *A metal in acid* or *H₂O₂ and a catalyst*. With hydrogen peroxide, choose **the solid added** —
+  nothing, manganese(IV) oxide, copper(II) sulfate (which dissolves), lead or copper — for the which-is-the-catalyst
+  practical: the gas is oxygen, and each solid's Eₐ line shows why the rates differ. The solid is not used up. The
+  order of the catalysts (MnO₂ by far the best) is the model's, chosen to match what the practical shows; the
+  values are not measured.
 
 **The graphs**
 
@@ -446,7 +470,9 @@ wrong way round* (purple). A key beside the beaker says which is which.
   under the curve* adds bars of the particles actually in the beaker — they follow the curve, and shrink as the acid is
   used up.
 - **Gas formed against time**: steep at first, levelling off as the acid is used up, and flat once the limiting reagent
-  has run out (the dotted line, hidden in question mode, shows where).
+  has run out (the dotted line, hidden in question mode, shows where). The **initial rate** is the gradient of a
+  straight line fitted to the first 5 s, drawn dashed on the graph and given in the readings — the tangent at t = 0
+  that the initial-rates practical asks for.
 
 **Compare two experiments.** **Keep this run and start again** keeps both graphs dashed; change one condition and run
 again. The notes then say what changed and why, in collision-theory terms — more particles with Eₖ ≥ Eₐ, more
@@ -489,7 +515,17 @@ potentials and the **Nernst equation**, so it answers every "what happens to the
 - **Salt bridge in place**: untick it and the circuit is open — the EMF is unchanged but the voltmeter reads 0 V and
   nothing moves. Choose the **electrolyte** (KNO₃, NaNO₃, NH₄NO₃ or KCl); its ions are drawn moving through the
   bridge, cations towards the cathode and anions towards the anode.
-- **Electrodes** small or large. The reading doesn't change — the point of offering it.
+- **Salt bridge**: *Saturated* or *Diluted ×20*, and **Electrodes**: *Strip*, *Foil* or *Mesh*. With only the
+  voltmeter across the cell the reading doesn't change — the point of offering them. They change the cell's
+  **internal resistance**, which shows once it delivers a current.
+
+**Delivering a current**
+
+**Connect a resistor and an ammeter across the cell** (10 Ω unless you change it): a current flows, and the voltmeter
+now reads the **terminal pd**, less than the EMF by the lost volts, Ir. The label under the voltmeter gives the
+resistor and the current, and the memo works the **internal resistance**, r = (ε − V)/I. A bigger electrode area and a
+saturated salt bridge lower r, so more current flows and less is lost — the EMF itself is unchanged. The resistances
+are illustrative, chosen to show the effect clearly, not measured values.
 
 **Running the cell**
 
@@ -526,14 +562,18 @@ textbook set-ups.
 
 - **Set-up** picks one of the usual cells: CuCl₂(aq) or CuSO₄(aq) with carbon electrodes, CuSO₄(aq) with copper
   electrodes, **refining** impure copper, copper-, silver- or nickel-**plating** a spoon, **brine** in the
-  chlor-alkali membrane cell, dilute NaCl(aq), **acidified water** with the gases collected, KI(aq), and molten NaCl
-  or PbBr₂.
+  chlor-alkali membrane cell, **brine with universal indicator** (raise the voltage), dilute NaCl(aq), **acidified
+  water** with the gases collected, KI(aq), and molten NaCl, PbBr₂ or ZnCl₂ (the zinc forms as a solid coat on the
+  cathode: zinc melts at 420 °C, above the melt's temperature).
 - Or build your own: choose the **electrolyte** (CuCl₂, CuSO₄, NaCl, KI, dilute H₂SO₄, AgNO₃ or NiSO₄ solution, or
-  molten NaCl or PbBr₂), its **concentration** (250 cm³ of it), the **anode (+)** and the **cathode (−)**: carbon or
+  molten NaCl, PbBr₂ or ZnCl₂), its **concentration** (250 cm³ of it), the **anode (+)** and the **cathode (−)**: carbon or
   platinum (inert), copper, impure copper, silver, nickel, iron, or an iron spoon. The set-up then reads *Your own*.
 - **Membrane between the electrodes** (NaCl solution only) keeps the chlorine and the sodium hydroxide apart.
 - **Collect the gases in tubes** stands a graduated tube over each electrode, so the volumes can be compared —
   hydrogen and oxygen 2 : 1 from acidified water.
+- **Universal indicator in the solution** (solutions only): the colour near each electrode shows what forms there —
+  blue and then purple at the cathode of brine as OH⁻ forms, red and then bleached at the anode as chlorine dissolves to HCl and
+  HOCl. The memo says why, side by side.
 
 **What it decides, and how.** At the cathode the strongest oxidising agent (the highest E°) is reduced; at the anode
 the strongest reducing agent (the lowest E°) is oxidised — an active anode itself, an anion, or water. In a solution,
@@ -547,8 +587,11 @@ cathode instead, and an active anode that has dissolved away breaks the circuit.
 **Switch on** turns the supply on: electrons move along the wires, cations move to the cathode and anions to the
 anode, gas bubbles off, metal plates out (the cathode thickens, a spoon takes on the metal's colour), an active anode
 thins, a blue Cu²⁺ solution fades, iodine browns the solution, impure copper leaves sludge under the anode, and a
-molten metal collects (sodium floats, lead sinks). Set the **current** (0,1 A to 5 A) — it stays steady, whatever
-voltage that takes. **Speed** ×1 (real time), ×60 (a minute a second) or ×600; **Switch off after** a set number of
+molten metal collects (sodium floats, lead sinks). **Set the current** (0,1 A to 5 A) — it stays steady, whatever
+voltage that takes — or **Set the voltage** (0 to 12 V) and raise it slowly: nothing happens until the supply passes
+the **decomposition voltage** (the cell's −E°cell plus the overpotential of the gases), and then bubbles appear and
+the current grows with the voltage. The memo's *Where it begins* gives that voltage; the overpotentials are typical
+values, for illustration. **Speed** ×1 (real time), ×60 (a minute a second) or ×600; **Switch off after** a set number of
 minutes stops it exactly there, for a "2,00 A for 30 minutes" question. **Reset** starts the same cell again. Like the
 galvanic cell, everything moves even when Windows is set to show fewer animations.
 
@@ -715,6 +758,12 @@ underneath.
   lines (unless Unknown is on).
 - **Refill & restart** empties the flask back to its sample and refills the burette. **Show to class** fills the
   screen with the bench and the graph.
+
+**Titres, as at the bench.** **Record the titre** writes the burette's initial and final readings (to the nearest
+0,05 cm³) into the titres table; **Next titration** gives a fresh flask and tops the burette up to a new starting
+reading near zero. The first titration is the **rough** one and never counts; once two accurate titres agree within
+0,10 cm³ they are ticked as **concordant**, and their average gives the flask's concentration in the memo
+(*From the titres*). **Clear the titres** starts the table again.
 
 **The memo** gives the set-up, the mole ratio (n(H₂SO₄) : n(NaOH) = 1 : 2 and the cₐVₐ / cᵦVᵦ relation), each
 equivalence volume with the pH there and which indicators would show it, and the recorded readings.

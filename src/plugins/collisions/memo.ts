@@ -33,6 +33,7 @@ export function memo(p: CollParams, o: Outcome, positive: Positive): MemoStep[] 
   const mB = p.massB;
   const steps: MemoStep[] = [];
   steps.push({ head: "Sign convention", lines: [positive === "right" ? "To the right is positive." : "To the left is positive."] });
+  if (p.kind === "wall") return wallMemo(p, o, sg, steps);
 
   if (p.kind === "explosion") {
     steps.push({
@@ -118,6 +119,51 @@ export function memo(p: CollParams, o: Outcome, positive: Positive): MemoStep[] 
       `Impulse on B: J = Δp_B = ${n2(sg * o.dpB)} N·s; on A: ${n2(sg * o.dpA)} N·s`,
       `F_{net} = Δp/Δt = ${nb(sg * o.dpB)}/${t} = ${n2(sg * o.forceB)} N on B (${direction(o.forceB)})`,
       `On A: ${n2(sg * o.forceA)} N (${direction(o.forceA)}) — Newton's third law: equal in size, opposite in direction, at the same time, on different objects.`,
+    ],
+  });
+  return steps;
+}
+
+/** A cart into a fixed end stop: the impulse the stop gives it is its change in momentum. */
+function wallMemo(p: CollParams, o: Outcome, sg: number, steps: MemoStep[]): MemoStep[] {
+  const m = p.massA;
+  const u = p.uA;
+  steps.push({ head: "Momentum before", lines: [`p_i = mv_i = (${g(m)})${br(sg * u)} = ${n2(sg * m * u)} kg·m·s⁻¹`] });
+  if (!o.collides || !o.possible) {
+    steps.push({ head: o.collides ? "But" : "Does it hit the stop?", lines: [o.problem] });
+    return steps;
+  }
+  const v = o.vA;
+  steps.push({
+    head: "Momentum after",
+    lines: [
+      `p_f = mv_f = (${g(m)})${br(sg * v)} = ${n2(sg * m * v)} kg·m·s⁻¹`,
+      "The cart's momentum is not conserved: the end stop, fixed to the track and the Earth, exerts an external force on it.",
+    ],
+  });
+  steps.push({
+    head: "Change in momentum",
+    lines: [`Δp = m(v_f − v_i) = (${g(m)})(${n2(sg * v)} − ${gb(sg * u)}) = ${n2(sg * o.dpA)} kg·m·s⁻¹ (${direction(o.dpA)})`],
+  });
+  const t = formatNumber(p.contactTime, 3);
+  steps.push({
+    head: "Impulse and force",
+    lines: [
+      `Impulse on the cart: J = F_{net}Δt = Δp = ${n2(sg * o.dpA)} N·s: the area under the force–time graph.`,
+      `F_{net} = Δp/Δt = ${nb(sg * o.dpA)}/${t} = ${n2(sg * o.forceA)} N on the cart (${direction(o.forceA)})`,
+      `On the end stop: ${n2(sg * o.forceB)} N (${direction(o.forceB)}) — Newton's third law.`,
+    ],
+  });
+  const lost = o.ekBefore - o.ekAfter;
+  steps.push({
+    head: "Kinetic energy",
+    lines: [
+      `E_{k,i} = ½mv_i² = ½(${g(m)})${br(sg * u)}² = ${n2(o.ekBefore)} J; E_{k,f} = ½(${g(m)})${br(sg * v)}² = ${n2(o.ekAfter)} J`,
+      o.problem
+        ? o.problem
+        : o.verdict === "elastic"
+          ? "The cart leaves at the speed it arrived: the bounce is elastic."
+          : `${n2(lost)} J of kinetic energy became heat and sound in the bumper: the collision is inelastic.`,
     ],
   });
   return steps;

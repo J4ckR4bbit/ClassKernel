@@ -21,8 +21,13 @@ import {
   Progress,
   Setup,
   VM,
+  OVERPOTENTIAL,
   advance,
   analyse,
+  currentAt,
+  decompositionVoltage,
+  indicatorReading,
+  meltOf,
   electrolyteById,
   fileNameFor,
   freshProgress,
@@ -49,6 +54,8 @@ const SPEEDS: Array<{ value: Speed; label: string }> = [
 
 const SAVE_W = 2000;
 const MAX_AMPS = 5;
+const MAX_VOLTS = 12;
+type SupplyMode = "current" | "voltage";
 
 /** "Cu²⁺ / Cu". */
 const coupleLabel = (c: Couple) => `${c.ox[0].formula} / ${c.red[0].formula}`;
@@ -57,7 +64,7 @@ const coupleLabel = (c: Couple) => `${c.ox[0].formula} / ${c.red[0].formula}`;
 const candidateList = (list: Candidate[]) => list.map((c) => `${c.agent} (${voltsText(c.couple.E0)})`).join(", ");
 
 /** One line of Faraday's law for something made or used at an electrode. */
-function FaradayLine({ product, shared, molten }: { product: Product; shared: boolean; molten: boolean }) {
+function FaradayLine({ product, shared, molten }: { product: Product; shared: boolean; molten: boolean /* the metal forms as a liquid */ }) {
   const ne = three(product.electrons);
   const n = three(product.moles);
   const f = product.formula;
@@ -99,6 +106,32 @@ function FaradayLine({ product, shared, molten }: { product: Product; shared: bo
   );
 }
 
+/** What universal indicator shows round each electrode, and why. */
+function IndicatorMemo({ setup, progress }: { setup: Setup; progress: Progress }) {
+  const r = indicatorReading(setup, progress);
+  const word = (pH: number) => (pH < 6.5 ? "acidic" : pH > 7.5 ? "basic" : "neutral");
+  const colourWord = (pH: number) => (pH < 4 ? "red" : pH < 6 ? "orange-yellow" : pH < 7.5 ? "green" : pH < 10 ? "blue" : "purple");
+  return (
+    <>
+      <dt>Universal indicator</dt>
+      <dd>
+        <div>
+          Round the cathode: pH about {formatFixed(r.cathode, 1)}, {colourWord(r.cathode)} — {word(r.cathode)}
+          {r.cathode > 7.5 ? ": water is reduced there, 2H₂O + 2e⁻ → H₂ + 2OH⁻, and the OH⁻ makes it basic." : "."}
+        </div>
+        <div>
+          Round the anode: pH about {formatFixed(r.anode, 1)}, {r.bleach > 0.6 ? "bleached almost colourless" : colourWord(r.anode)} — {word(r.anode)}
+          {r.bleach > 0.02
+            ? ": chlorine dissolves to form HCl and HOCl, which is acidic and bleaches the indicator."
+            : r.anode < 6.5
+              ? ": water is oxidised there, 2H₂O → O₂ + 4H⁺ + 4e⁻, and the H⁺ makes it acidic."
+              : "."}
+        </div>
+      </dd>
+    </>
+  );
+}
+
 /**
  * Electrolytic cell. A DC supply drives a non-spontaneous reaction: pick the
  * electrolyte and the two electrodes (or one of the usual set-ups), switch on,
@@ -115,6 +148,9 @@ export default function ElectrolyticCell() {
   const [setup, setSetup] = useState<Setup>(DEFAULT_SETUP);
   const [progress, setProgress] = useState<Progress>(() => freshProgress(DEFAULT_SETUP));
   const [amperes, setAmperes] = useState(2);
+  // The supply: a steady current, or a pd you raise from 0 V to find where electrolysis begins.
+  const [supplyMode, setSupplyMode] = useState<SupplyMode>("current");
+  const [volts, setVolts] = useState(0);
   const [running, setRunning] = useState(false);
   const [speed, setSpeed] = useState<Speed>(60);
   const [stopOn, setStopOn] = useState(true);
@@ -125,14 +161,19 @@ export default function ElectrolyticCell() {
   const [busy, setBusy] = useState(false);
 
   const analysis = useMemo(() => analyse(setup, progress), [setup, progress]);
+  // The current that flows: as set, or what the pd drives once it is past the decomposition voltage.
+  const amps = supplyMode === "voltage" ? currentAt(analysis, volts, MAX_AMPS) : amperes;
   const stopAt = stopOn ? stopMinutes * 60 : Infinity;
   const finished = progress.stopped !== "" || progress.time >= stopAt - 1e-6;
 
   // The animation loop reads these, so it never restarts on a change. It
   // moves the progress on itself and shows React a copy now and then, so the
   // progress is only ever changed through commit().
-  const live = useRef({ setup, progress, amperes, running, speed, stopAt, questionMode });
-  live.current = { ...live.current, setup, amperes, running, speed, stopAt, questionMode };
+  const live = useRef({ setup, progress, amperes, running, speed, stopAt, questionMode, supplyMode, volts });
+  live.current = { ...live.current, setup, amperes, running, speed, stopAt, questionMode, supplyMode, volts };
+  /** The current the loop runs the cell at, from the supply as it is set. */
+  const ampsNow = (cur: typeof live.current, p: Progress) =>
+    cur.supplyMode === "voltage" ? currentAt(analyse(cur.setup, p), cur.volts, MAX_AMPS) : cur.amperes;
   const commit = (next: Progress) => {
     live.current.progress = next;
     setProgress(next);
@@ -153,7 +194,18 @@ export default function ElectrolyticCell() {
   };
   const choosePreset = (id: string) => {
     const preset = PRESETS.find((p) => p.id === id);
-    if (preset) startAgain(preset.setup);
+    if (!preset) return;
+    if (preset.byVoltage) {
+      setSupplyMode("voltage");
+      setVolts(0);
+      live.current = { ...live.current, supplyMode: "voltage", volts: 0 };
+    }
+    startAgain(preset.setup);
+  };
+  const changeVolts = (value: number) => {
+    const next = Math.min(MAX_VOLTS, Math.max(0, value));
+    setVolts(next);
+    if (live.current.progress.time > 0 && next !== volts) commit({ ...live.current.progress, currentChanged: true });
   };
   const reset = () => startAgain(setup);
   const changeCurrent = (value: number) => {
@@ -202,7 +254,11 @@ export default function ElectrolyticCell() {
       let on = current.running;
       if (on) {
         const seconds = Math.min(dt * current.speed, current.stopAt - p.time);
-        if (seconds > 0) p = advance(current.setup, p, current.amperes, seconds);
+        if (seconds > 0) {
+          const flowing = ampsNow(current, p);
+          // Below the decomposition voltage the clock runs but nothing happens.
+          p = flowing > 0 ? advance(current.setup, p, flowing, seconds) : { ...p, time: p.time + seconds };
+        }
         const done = p.stopped !== "" || p.time >= current.stopAt - 1e-6;
         if (done) on = false;
         if (p !== current.progress) live.current.progress = p;
@@ -213,7 +269,12 @@ export default function ElectrolyticCell() {
         if (done) setRunning(false);
       }
       const a = analyse(current.setup, p);
-      const scene = buildScene(current.setup, p, a, { showAnswers: !current.questionMode, running: on, amperes: current.amperes });
+      const scene = buildScene(current.setup, p, a, {
+        showAnswers: !current.questionMode,
+        running: on,
+        amperes: ampsNow(current, p),
+        volts: current.supplyMode === "voltage" ? current.volts : undefined,
+      });
       animator.current.update(dt, scene);
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext("2d");
@@ -260,7 +321,15 @@ export default function ElectrolyticCell() {
       const current = live.current;
       const a = analyse(current.setup, current.progress);
       // Drawn with the supply on, so the ammeter shows the current a question gives.
-      animator.current.draw(ctx, buildScene(current.setup, current.progress, a, { showAnswers: !current.questionMode, running: true, amperes: current.amperes }));
+      animator.current.draw(
+        ctx,
+        buildScene(current.setup, current.progress, a, {
+          showAnswers: !current.questionMode,
+          running: true,
+          amperes: ampsNow(current, current.progress),
+          volts: current.supplyMode === "voltage" ? current.volts : undefined,
+        }),
+      );
       const bytes = await canvasToPng(canvas);
       const name = fileNameFor(current.setup);
       const outcome = await savePluginFile({ name, extension: "png", label: "PNG image", bytes });
@@ -438,10 +507,58 @@ export default function ElectrolyticCell() {
                 Collect the gases in tubes
               </label>
             )}
+            {!molten && (
+              <label className="gc-check">
+                <input type="checkbox" checked={setup.indicator} onChange={(e) => change({ indicator: e.target.checked })} />
+                Universal indicator in the solution
+              </label>
+            )}
           </div>
 
           <div className="panel">
             <h3>The supply</h3>
+            <div className="row gc-row" style={{ marginTop: 0, marginBottom: 8 }}>
+              <Segmented<SupplyMode>
+                small
+                label="How the supply is set"
+                options={[
+                  { value: "current", label: "Set the current" },
+                  { value: "voltage", label: "Set the voltage" },
+                ]}
+                value={supplyMode}
+                onChange={(v) => {
+                  setSupplyMode(v);
+                  if (live.current.progress.time > 0) commit({ ...live.current.progress, currentChanged: true });
+                }}
+              />
+            </div>
+            {supplyMode === "voltage" ? (
+              <>
+                <div className="gc-amount">
+                  <div className="gc-amount-head">
+                    <span className="gc-amount-label">Supply pd</span>
+                    <span className="gc-amount-value">
+                      <DecimalInput label="Supply pd in volts" value={volts} min={0} max={MAX_VOLTS} decimals={2} onChange={changeVolts} />
+                      <span className="muted">V</span>
+                    </span>
+                  </div>
+                  <input type="range" aria-label="Supply pd slider" min={0} max={MAX_VOLTS} step={0.1} value={volts} onChange={(e) => changeVolts(parseFloat(e.target.value))} />
+                </div>
+                <p className="ec-clock">
+                  <span>Current: {formatFixed(amps, 2)} A</span>
+                  <span className="muted">
+                    {amps > 0
+                      ? "Bubbles are forming: the pd is past the voltage electrolysis needs."
+                      : "No current yet: raise the pd slowly and watch for the first bubbles."}
+                  </span>
+                </p>
+                <p className="muted gc-note">
+                  Switch on at 0 V and raise the pd slowly. Electrolysis begins only once the pd is more than the cell's least voltage and the extra the gases need to
+                  form at the electrodes; past that the current grows as the pd does.
+                </p>
+              </>
+            ) : (
+            <>
             <div className="gc-amount">
               <div className="gc-amount-head">
                 <span className="gc-amount-label">Current</span>
@@ -464,6 +581,8 @@ export default function ElectrolyticCell() {
               A steady current, whatever the voltage it takes. Q = It, so the current and the time decide how much is
               made.
             </p>
+            </>
+            )}
           </div>
 
           <div className="panel">
@@ -537,7 +656,7 @@ export default function ElectrolyticCell() {
                       )}
                     </div>
                     <div>
-                      <span className="gc-role gc-cathode">Reduction:</span> {reductionText(a.cathode.couple, molten)}
+                      <span className="gc-role gc-cathode">Reduction:</span> {reductionText(a.cathode.couple, meltOf(el))}
                     </div>
                   </dd>
                   <dt>At the anode (+)</dt>
@@ -567,7 +686,7 @@ export default function ElectrolyticCell() {
                       {a.anodeMaterial.inert && ` The ${a.anodeMaterial.symbol} anode is inert.`}
                     </div>
                     <div>
-                      <span className="gc-role gc-anode">Oxidation:</span> {oxidationText(a.anode.couple, molten)}
+                      <span className="gc-role gc-anode">Oxidation:</span> {oxidationText(a.anode.couple, meltOf(el))}
                     </div>
                   </dd>
                   <dt>Net reaction</dt>
@@ -581,6 +700,21 @@ export default function ElectrolyticCell() {
                       ? `: negative, so the reaction is not spontaneous. The supply must give more than ${voltsText(a.minVoltage).replace("+", "")} to drive it.`
                       : ": the same half-reaction runs forwards at one electrode and backwards at the other, so a small voltage drives it."}
                   </dd>
+                  {supplyMode === "voltage" && (
+                    <>
+                      <dt>Where it begins</dt>
+                      <dd>
+                        Bubbles first appear at about <strong>{formatFixed(decompositionVoltage(a), 1)} V</strong>, more than the{" "}
+                        {voltsText(a.minVoltage).replace("+", "")} that E° predicts. Gases need an extra voltage to form at the electrodes (their overpotential: here{" "}
+                        {[...new Set([...a.cathode.couple.red, ...a.anode.couple.ox].map((t) => t.formula))]
+                          .filter((f) => OVERPOTENTIAL[f])
+                          .map((f) => `${f} about ${formatFixed(OVERPOTENTIAL[f], 1)} V`)
+                          .join(", ")}
+                        ), and the solution's resistance takes some of the pd as soon as a current flows.
+                      </dd>
+                    </>
+                  )}
+                  {setup.indicator && !molten && <IndicatorMemo setup={setup} progress={progress} />}
                   <dt>Faraday's law</dt>
                   <dd>
                     {progress.charge <= 0 ? (
@@ -595,7 +729,7 @@ export default function ElectrolyticCell() {
                             </>
                           ) : (
                             <>
-                              Q = It = {formatFixed(amperes, 2)} A × {three(progress.time)} s = <strong>{three(progress.charge)} C</strong>
+                              Q = It = {formatFixed(amps, 2)} A × {three(progress.time)} s = <strong>{three(progress.charge)} C</strong>
                             </>
                           )}
                         </div>
@@ -604,7 +738,7 @@ export default function ElectrolyticCell() {
                           <strong>{three(progress.charge / F)} mol</strong>
                         </div>
                         {products.map((p) => (
-                          <FaradayLine key={`${p.role}:${p.formula}:${p.dissolved}`} product={p} shared={shared(p.role)} molten={molten} />
+                          <FaradayLine key={`${p.role}:${p.formula}:${p.dissolved}`} product={p} shared={shared(p.role)} molten={molten && !el.metalSolid} />
                         ))}
                         {sludge.length > 0 && (
                           <div>

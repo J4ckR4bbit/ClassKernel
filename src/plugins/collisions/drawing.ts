@@ -9,9 +9,9 @@
 
 import { niceScale } from "../scale";
 import { formatFixed } from "../numbers";
-import { INK, arrow, line, richText, text } from "../shared/canvas";
+import { FONT, INK, arrow, line, richText, text } from "../shared/canvas";
 import { drawAxes, frame, plot } from "../shared/graph";
-import { CollParams, Plan, RunState, forceAt, squeeze, stateAt } from "./collisions";
+import { CollParams, Plan, RunState, forceAt, impulseOf, squeeze, stateAt } from "./collisions";
 import { n2 } from "./memo";
 
 export const SKETCH_W = 1000;
@@ -96,6 +96,22 @@ function trolley(
   }
 }
 
+/** A fixed end stop: a block bolted to the track, its face where the cart's bumper meets it. */
+function endStop(ctx: CanvasRenderingContext2D, face: number, look: SketchLook) {
+  const top = TRACK_Y - 110;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.fillStyle = look.screen ? "#b0bec5" : "#fff";
+  ctx.beginPath();
+  ctx.rect(face, top, 46, TRACK_Y - top);
+  ctx.fill();
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  for (let y = top + 10; y < TRACK_Y; y += 14) line(ctx, face + 46, y, face + 58, y - 10);
+  text(ctx, "end stop", face + 23, top - 14, "center", 14, look.screen ? GREY : INK, "700");
+  text(ctx, "(fixed)", face + 23, top + 16, "center", 12, INK);
+}
+
 /** The track, the two trolleys at their positions now, their velocity arrows and what is happening. */
 export function drawSketch(
   ctx: CanvasRenderingContext2D,
@@ -118,11 +134,19 @@ export function drawSketch(
 
   const bumper = pl.width * 0.22 * scale;
   const sq = squeeze(pl, s) * scale;
-  // Each bumper takes half the squeeze, never shrinking past a sliver.
-  const drawn = Math.max(bumper * 0.15, bumper - sq / 2);
-  const shift = Math.max(0, sq / 2 - (bumper - drawn));
-  trolley(ctx, "A", X(s.xA - pl.width / 2) - shift, X(s.xA + pl.width / 2) - shift, bumper, drawn, p.kind, p.massA, look);
-  trolley(ctx, "B", X(s.xB - pl.width / 2) + shift, X(s.xB + pl.width / 2) + shift, bumper, drawn, p.kind, p.massB, look);
+  if (p.kind === "wall") {
+    // The cart's bumper takes all the squeeze against the fixed stop.
+    const drawnA = Math.max(bumper * 0.15, bumper - sq);
+    const shiftA = Math.max(0, sq - (bumper - drawnA));
+    trolley(ctx, "A", X(s.xA - pl.width / 2) - shiftA, X(s.xA + pl.width / 2) - shiftA, bumper, drawnA, p.kind, p.massA, look);
+    endStop(ctx, X(s.xB - pl.width / 2), look);
+  } else {
+    // Each bumper takes half the squeeze, never shrinking past a sliver.
+    const drawn = Math.max(bumper * 0.15, bumper - sq / 2);
+    const shift = Math.max(0, sq / 2 - (bumper - drawn));
+    trolley(ctx, "A", X(s.xA - pl.width / 2) - shift, X(s.xA + pl.width / 2) - shift, bumper, drawn, p.kind, p.massA, look);
+    trolley(ctx, "B", X(s.xB - pl.width / 2) + shift, X(s.xB + pl.width / 2) + shift, bumper, drawn, p.kind, p.massB, look);
+  }
 
   if (p.kind === "explosion" && s.t < pl.tc) {
     // The thread holding the spring compressed.
@@ -158,11 +182,17 @@ export function drawSketch(
     ctx.lineWidth = 3;
     if (len > 3 && !hideAfter) arrow(ctx, x, y, x + Math.sign(v) * len, y, 13);
     const label = hideAfter ? "v = ?" : Math.abs(v) < 0.005 ? "at rest" : `${n2(Math.abs(v))} m·s⁻¹`;
-    const plain = hideAfter || len <= 3;
-    text(ctx, label, plain ? x : x + Math.sign(v) * (len + 8), y, plain ? "center" : v > 0 ? "left" : "right", 15, look.screen ? colour : INK, "700");
+    let plain = hideAfter || len <= 3;
+    // A label that would run off the picture's edge goes above the trolley instead.
+    ctx.font = `700 15px ${FONT}`;
+    const w = ctx.measureText(label).width;
+    const at = x + Math.sign(v) * (len + 8);
+    if (!plain && (v < 0 ? at - w < 4 : at + w > SKETCH_W - 4)) plain = true;
+    text(ctx, label, plain ? x : at, plain && !hideAfter && len > 3 ? y - 22 : y, plain ? "center" : v > 0 ? "left" : "right", 15, look.screen ? colour : INK, "700");
   };
   const together = Math.abs(s.vA - s.vB) < 1e-6 && Math.abs(s.xB - s.xA - pl.width) < pl.width * 0.5;
-  if (together && s.phase !== "before") vel((X(s.xA) + X(s.xB)) / 2, s.vA, COL.total, 0);
+  if (p.kind === "wall") vel(X(s.xA), s.vA, COL.A, 0);
+  else if (together && s.phase !== "before") vel((X(s.xA) + X(s.xB)) / 2, s.vA, COL.total, 0);
   else {
     vel(X(s.xA), s.vA, COL.A, 0);
     vel(X(s.xB), s.vB, COL.B, 1);
@@ -236,17 +266,20 @@ export function drawGraphs(
   // Velocity–time.
   const vAll = [pl.uA, pl.uB, pl.out.vA, pl.out.vB];
   const vf = frame(84, 470, 46, 270, xs, sym(Math.max(...vAll.map(Math.abs))));
+  const wall = p.kind === "wall";
   drawAxes(ctx, vf, { xLabel: "t (s)", yLabel: "v (m·s⁻¹)", values: look.values, screen: look.screen });
   plot(ctx, vf, ts.map((t, i) => [t, sg * states[i].vA]), colour("A"), 2.6);
-  plot(ctx, vf, ts.map((t, i) => [t, sg * states[i].vB]), colour("B"), 2.6, look.screen ? [] : [8, 5]);
+  if (!wall) plot(ctx, vf, ts.map((t, i) => [t, sg * states[i].vB]), colour("B"), 2.6, look.screen ? [] : [8, 5]);
 
   // Momentum–time, with the total.
   const pAll = [p.massA * pl.uA, p.massB * pl.uB, p.massA * pl.out.vA, p.massB * pl.out.vB, pl.out.pBefore];
   const pf = frame(590, GRAPH_W - 40, 46, 270, xs, sym(Math.max(...pAll.map(Math.abs))));
   drawAxes(ctx, pf, { xLabel: "t (s)", yLabel: "p (kg·m·s⁻¹)", values: look.values, screen: look.screen });
   plot(ctx, pf, ts.map((t, i) => [t, sg * p.massA * states[i].vA]), colour("A"), 2.6);
-  plot(ctx, pf, ts.map((t, i) => [t, sg * p.massB * states[i].vB]), colour("B"), 2.6, look.screen ? [] : [8, 5]);
-  plot(ctx, pf, ts.map((t, i) => [t, sg * (p.massA * states[i].vA + p.massB * states[i].vB)]), colour("total"), 2.2, [3, 5]);
+  if (!wall) {
+    plot(ctx, pf, ts.map((t, i) => [t, sg * p.massB * states[i].vB]), colour("B"), 2.6, look.screen ? [] : [8, 5]);
+    plot(ctx, pf, ts.map((t, i) => [t, sg * (p.massA * states[i].vA + p.massB * states[i].vB)]), colour("total"), 2.2, [3, 5]);
+  }
   // Keys.
   const key = (x: number, y: number, k: keyof typeof COL, label: string, dash: number[]) => {
     ctx.strokeStyle = colour(k);
@@ -256,11 +289,16 @@ export function drawGraphs(
     ctx.setLineDash([]);
     text(ctx, label, x + 32, y, "left", 13, INK);
   };
-  key(vf.left + 40, 306, "A", "A", []);
-  key(vf.left + 110, 306, "B", "B", look.screen ? [] : [8, 5]);
-  key(pf.left + 40, 306, "A", "A", []);
-  key(pf.left + 110, 306, "B", "B", look.screen ? [] : [8, 5]);
-  key(pf.left + 180, 306, "total", "total: constant", [3, 5]);
+  if (wall) {
+    key(vf.left + 40, 306, "A", "the cart", []);
+    key(pf.left + 40, 306, "A", "the cart: not constant (the stop is an external force)", []);
+  } else {
+    key(vf.left + 40, 306, "A", "A", []);
+    key(vf.left + 110, 306, "B", "B", look.screen ? [] : [8, 5]);
+    key(pf.left + 40, 306, "A", "A", []);
+    key(pf.left + 110, 306, "B", "B", look.screen ? [] : [8, 5]);
+    key(pf.left + 180, 306, "total", "total: constant", [3, 5]);
+  }
 
   // Force–time during the contact.
   if (!(pl.out.collides && pl.out.possible)) {
@@ -270,7 +308,7 @@ export function drawGraphs(
   const spanDt = Math.max(pl.dt, held?.dt ?? 0);
   // Room on the right for the labels.
   const fx = niceScale(-0.15 * spanDt, 1.75 * spanDt, true, 7);
-  const fPeak = Math.max(Math.abs(forceAt(pl.out.dpB, pl.dt, pl.dt / 2)), held ? Math.abs(forceAt(held.dp, held.dt, held.dt / 2)) : 0);
+  const fPeak = Math.max(Math.abs(forceAt(impulseOf(p, pl.out), pl.dt, pl.dt / 2)), held ? Math.abs(forceAt(held.dp, held.dt, held.dt / 2)) : 0);
   const ff = frame(110, GRAPH_W - 60, 360, GRAPH_H - 40, fx, sym(fPeak));
   drawAxes(ctx, ff, { xLabel: "time from first contact (s)", yLabel: "F (N)", values: look.values, screen: look.screen });
   const curve = (dp: number, dt: number, upTo: number) => {
@@ -284,8 +322,9 @@ export function drawGraphs(
   };
   const upTo = now - pl.tc;
   if (held) plot(ctx, ff, curve(held.dp, held.dt, Infinity), look.screen ? COL.held : "#777", 2, [7, 5]);
-  const fB = curve(pl.out.dpB, pl.dt, upTo);
-  // The impulse on B: the area under its curve, shaded.
+  const dpShaded = impulseOf(p, pl.out);
+  const fB = curve(dpShaded, pl.dt, upTo);
+  // The impulse on B (on the cart, against an end stop): the area under its curve, shaded.
   if (fB.length > 1) {
     ctx.beginPath();
     ctx.moveTo(ff.X(fB[0][0]), ff.Y(0));
@@ -295,14 +334,17 @@ export function drawGraphs(
     ctx.fillStyle = look.screen ? "rgba(239,108,0,0.18)" : "rgba(0,0,0,0.08)";
     ctx.fill();
   }
-  plot(ctx, ff, curve(pl.out.dpA, pl.dt, upTo), colour("A"), 2.6);
-  plot(ctx, ff, fB, colour("B"), 2.6, look.screen ? [] : [8, 5]);
+  if (wall) plot(ctx, ff, fB, colour("A"), 2.6);
+  else {
+    plot(ctx, ff, curve(pl.out.dpA, pl.dt, upTo), colour("A"), 2.6);
+    plot(ctx, ff, fB, colour("B"), 2.6, look.screen ? [] : [8, 5]);
+  }
   const done = upTo >= pl.dt;
   if (look.average && done) {
     ctx.strokeStyle = look.screen ? "#bf360c" : INK;
     ctx.lineWidth = 1.5;
     ctx.setLineDash([4, 4]);
-    const avg = sg * pl.out.forceB;
+    const avg = sg * (wall ? pl.out.forceA : pl.out.forceB);
     line(ctx, ff.X(0), ff.Y(avg), ff.X(pl.dt), ff.Y(avg));
     line(ctx, ff.X(0), ff.Y(0), ff.X(0), ff.Y(avg));
     line(ctx, ff.X(pl.dt), ff.Y(0), ff.X(pl.dt), ff.Y(avg));
@@ -310,9 +352,12 @@ export function drawGraphs(
     richText(ctx, `average F = Δp/Δt = ${n2(avg)} N`, ff.X(pl.dt) + 10, ff.Y(avg), "left", 14, look.screen ? "#bf360c" : INK, "700");
   }
   if (done && look.values) {
-    const yB = ff.Y((sg * forceAt(pl.out.dpB, pl.dt, pl.dt / 2)) * 0.3);
-    richText(ctx, `area = impulse on B = Δp_B = ${n2(sg * pl.out.dpB)} N·s`, ff.X(pl.dt * 0.5), yB, "center", 14, look.screen ? "#bf360c" : INK, "700");
-    text(ctx, "on A: equal and opposite", ff.X(pl.dt * 0.5), ff.Y((sg * forceAt(pl.out.dpA, pl.dt, pl.dt / 2)) / 2), "center", 14, colour("A"), "700");
+    const yB = ff.Y((sg * forceAt(dpShaded, pl.dt, pl.dt / 2)) * 0.3);
+    if (wall) richText(ctx, `area = impulse on the cart = Δp = ${n2(sg * dpShaded)} N·s`, ff.X(pl.dt * 0.5), yB, "center", 14, look.screen ? "#bf360c" : INK, "700");
+    else {
+      richText(ctx, `area = impulse on B = Δp_B = ${n2(sg * pl.out.dpB)} N·s`, ff.X(pl.dt * 0.5), yB, "center", 14, look.screen ? "#bf360c" : INK, "700");
+      text(ctx, "on A: equal and opposite", ff.X(pl.dt * 0.5), ff.Y((sg * forceAt(pl.out.dpA, pl.dt, pl.dt / 2)) / 2), "center", 14, colour("A"), "700");
+    }
   }
   if (held) text(ctx, `dashed: ${held.label}`, ff.right - 4, ff.top + 6, "right", 13, look.screen ? COL.held : "#555", "700");
 }

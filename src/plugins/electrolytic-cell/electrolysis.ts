@@ -13,6 +13,7 @@
 
 import { formatFixed, formatSigFigs } from "../numbers";
 import { F, electronsText, voltsText } from "../galvanic-cell/cell";
+import { KW } from "../titration/chemistry";
 
 export { F, voltsText };
 
@@ -144,6 +145,8 @@ export interface Electrolyte {
   maxConcentration: number;
   /** "about 800 °C", for a melt. */
   temperature?: string;
+  /** A melt below its metal's melting point: the metal forms as a solid on the cathode, not a liquid pool. */
+  metalSolid?: boolean;
 }
 
 export const ELECTROLYTES: Electrolyte[] = [
@@ -156,6 +159,8 @@ export const ELECTROLYTES: Electrolyte[] = [
   { id: "niso4", name: "Nickel(II) sulfate solution", formula: "NiSO₄", molten: false, ions: [{ formula: "Ni²⁺", per: 1 }, { formula: "SO₄²⁻", per: 1 }], defaultConcentration: 1, maxConcentration: 1.5 },
   { id: "nacl-l", name: "Molten sodium chloride", formula: "NaCl", molten: true, ions: [{ formula: "Na⁺", per: 1 }, { formula: "Cl⁻", per: 1 }], defaultConcentration: 1, maxConcentration: 1, temperature: "about 800 °C" },
   { id: "pbbr2-l", name: "Molten lead(II) bromide", formula: "PbBr₂", molten: true, ions: [{ formula: "Pb²⁺", per: 1 }, { formula: "Br⁻", per: 2 }], defaultConcentration: 1, maxConcentration: 1, temperature: "about 400 °C" },
+  // ZnCl₂ melts at about 290 °C, below zinc's 420 °C: the zinc forms as a grey solid.
+  { id: "zncl2-l", name: "Molten zinc chloride", formula: "ZnCl₂", molten: true, ions: [{ formula: "Zn²⁺", per: 1 }, { formula: "Cl⁻", per: 2 }], defaultConcentration: 1, maxConcentration: 1, temperature: "about 300 °C", metalSolid: true },
 ];
 
 export function electrolyteById(id: string): Electrolyte {
@@ -220,12 +225,16 @@ export interface Setup {
   membrane: boolean;
   /** Collect the gases in tubes over the electrodes, to compare their volumes. */
   collectGas: boolean;
+  /** Universal indicator in the solution, to show the acid and base formed at each electrode. */
+  indicator: boolean;
 }
 
 export interface Preset {
   id: string;
   name: string;
   setup: Setup;
+  /** Start with the supply set by its voltage, from 0 V, to find where electrolysis begins. */
+  byVoltage?: boolean;
 }
 
 const setup = (electrolyte: string, concentration: number, anode: string, cathode: string, extra: Partial<Setup> = {}): Setup => ({
@@ -235,6 +244,7 @@ const setup = (electrolyte: string, concentration: number, anode: string, cathod
   cathode,
   membrane: false,
   collectGas: false,
+  indicator: false,
   ...extra,
 });
 
@@ -248,11 +258,13 @@ export const PRESETS: Preset[] = [
   { id: "plate-ag", name: "Silver-plating a spoon", setup: setup("agno3", 0.5, "ag", "spoon") },
   { id: "plate-ni", name: "Nickel-plating a spoon", setup: setup("niso4", 1, "ni", "spoon") },
   { id: "brine", name: "Brine: the chlor-alkali membrane cell", setup: setup("nacl", 5, "c", "fe", { membrane: true }) },
+  { id: "brine-indicator", name: "Brine with universal indicator: raise the voltage", setup: setup("nacl", 5, "c", "c", { indicator: true }), byVoltage: true },
   { id: "nacl-dilute", name: "Dilute NaCl(aq), carbon electrodes", setup: setup("nacl", 0.1, "c", "c") },
   { id: "water", name: "Acidified water, gases collected", setup: setup("h2so4", 0.5, "pt", "pt", { collectGas: true }) },
   { id: "ki", name: "KI(aq), carbon electrodes", setup: setup("ki", 1, "c", "c") },
   { id: "nacl-molten", name: "Molten NaCl (Downs cell)", setup: setup("nacl-l", 1, "c", "fe") },
   { id: "pbbr2-molten", name: "Molten PbBr₂, carbon electrodes", setup: setup("pbbr2-l", 1, "c", "c") },
+  { id: "zncl2-molten", name: "Molten ZnCl₂, carbon electrodes", setup: setup("zncl2-l", 1, "c", "c") },
 ];
 
 export const DEFAULT_SETUP: Setup = PRESETS[0].setup;
@@ -629,7 +641,7 @@ export function productsOf(current: Setup, progress: Progress): Product[] {
     list.push({
       role,
       formula: main.formula,
-      phase: phaseIn(main, el.molten),
+      phase: phaseIn(main, meltOf(el)),
       ratio: couple.n / main.coef,
       electrons,
       moles,
@@ -646,30 +658,41 @@ export function productsOf(current: Setup, progress: Progress): Product[] {
 
 // ---- Words and symbols -----------------------------------------------------
 
-/** A species' phase in this cell: in a melt there is no water — ions have no (aq), metals are liquid, bromine a gas. */
-export function phaseIn(t: Term, molten: boolean): Phase {
+/**
+ * Whether the cell is a melt, for writing equations: false for a solution,
+ * true for a melt whose metal forms as a liquid, "solid-metal" for one (like
+ * zinc chloride) that is below its metal's melting point.
+ */
+export type Melt = boolean | "solid-metal";
+
+export function meltOf(el: Electrolyte): Melt {
+  return el.molten ? (el.metalSolid ? "solid-metal" : true) : false;
+}
+
+/** A species' phase in this cell: in a melt there is no water — ions have no (aq), metals are liquid (unless the melt is cooler than the metal melts), bromine a gas. */
+export function phaseIn(t: Term, molten: Melt): Phase {
   if (!molten) return t.phase;
-  if (t.phase === "s") return "l";
+  if (t.phase === "s") return molten === "solid-metal" ? "s" : "l";
   if (t.formula === "Br₂") return "g";
   return t.phase;
 }
 
 /** "2Cl⁻(aq)"; in a melt the ions are written bare: "Na⁺". */
-export function termText(t: Term, molten = false): string {
+export function termText(t: Term, molten: Melt = false): string {
   const phase = phaseIn(t, molten);
   const label = molten && phase === "aq" ? "" : `(${phase})`;
   return `${t.coef > 1 ? t.coef : ""}${t.formula}${label}`;
 }
 
-const joinTerms = (terms: Term[], molten: boolean) => terms.map((t) => termText(t, molten)).join(" + ");
+const joinTerms = (terms: Term[], molten: Melt) => terms.map((t) => termText(t, molten)).join(" + ");
 
 /** "Cu²⁺(aq) + 2e⁻ → Cu(s)". */
-export function reductionText(couple: Couple, molten = false): string {
+export function reductionText(couple: Couple, molten: Melt = false): string {
   return `${joinTerms(couple.ox, molten)} + ${electronsText(couple.n)} → ${joinTerms(couple.red, molten)}`;
 }
 
 /** "2Cl⁻(aq) → Cl₂(g) + 2e⁻". */
-export function oxidationText(couple: Couple, molten = false): string {
+export function oxidationText(couple: Couple, molten: Melt = false): string {
   return `${joinTerms(couple.red, molten)} → ${joinTerms(couple.ox, molten)} + ${electronsText(couple.n)}`;
 }
 
@@ -681,7 +704,7 @@ export function netText(a: Analysis): string {
       ? `No net reaction: ${METALS[metal].name} is moved from the anode to the cathode.`
       : "No net reaction.";
   }
-  const molten = a.electrolyte.molten;
+  const molten = meltOf(a.electrolyte);
   return `${joinTerms(a.net.reactants, molten)} → ${joinTerms(a.net.products, molten)}`;
 }
 
@@ -777,9 +800,11 @@ export function talkingPoints(current: Setup, progress: Progress, a: Analysis): 
   const cathodeMetal = a.cathode.couple.red.find((t) => t.phase === "s");
   if (cathodeMetal) {
     points.push(
-      el.molten
+      el.molten && !el.metalSolid
         ? `${METALS[cathodeMetal.formula]?.name ?? cathodeMetal.formula} metal forms at the cathode as a liquid${cathodeMetal.formula === "Na" ? ", less dense than the melt, so it rises and is collected" : cathodeMetal.formula === "Pb" ? " and sinks to the bottom" : ""}.`
-        : `The cathode gains mass as ${cathodeMetal.formula} is deposited on it.`,
+        : el.molten
+          ? `${METALS[cathodeMetal.formula]?.name ?? cathodeMetal.formula} forms on the cathode as a grey solid: the melt (${el.temperature}) is below the metal's own melting point.`
+          : `The cathode gains mass as ${cathodeMetal.formula} is deposited on it.`,
     );
   }
   if (a.anode.electrode && anodeMain) {
@@ -817,4 +842,83 @@ export function talkingPoints(current: Setup, progress: Progress, a: Analysis): 
     points.push("The anode has dissolved away under the solution, so nothing joins the wire to the electrolyte: the circuit is broken and the current stops.");
   }
   return points;
+}
+
+// ---- Raising the voltage -----------------------------------------------------
+
+/**
+ * The extra voltage a gas needs to form at a carbon electrode (its
+ * overpotential), V: oxygen far the most, chlorine little. Typical values,
+ * rounded; they are why a measured decomposition voltage is higher than E°
+ * alone predicts. A metal plating out needs almost none.
+ */
+export const OVERPOTENTIAL: Record<string, number> = { "O₂": 0.5, "H₂": 0.3, "Cl₂": 0.1, "Br₂": 0.1, "I₂": 0.1 };
+/** The resistance of the solution between the electrodes, Ω. */
+export const CELL_RESISTANCE = 2;
+
+function overpotentialOf(couple: Couple, role: "anode" | "cathode"): number {
+  const made = role === "cathode" ? couple.red : couple.ox;
+  return made.reduce((most, t) => Math.max(most, OVERPOTENTIAL[t.formula] ?? 0), 0);
+}
+
+/**
+ * The supply's pd at which electrolysis begins (bubbles first appear): the
+ * least voltage E° predicts, plus the overpotential of whatever gas forms at
+ * each electrode.
+ */
+export function decompositionVoltage(a: Analysis): number {
+  return a.minVoltage + overpotentialOf(a.cathode.couple, "cathode") + overpotentialOf(a.anode.couple, "anode");
+}
+
+/** The current a supply set to `volts` drives: none below the decomposition voltage, then (V − V_d)/R. */
+export function currentAt(a: Analysis, volts: number, most = Infinity): number {
+  return Math.min(most, Math.max(0, volts - decompositionVoltage(a)) / CELL_RESISTANCE);
+}
+
+// ---- Universal indicator -------------------------------------------------------
+
+/** The solution counted as "near" an electrode, dm³: where the acid or base made there colours it first. */
+export const NEAR = VOLUME / 5;
+/** Moles of Cl₂ by which the indicator round the anode is fully bleached. */
+export const BLEACHED_BY = 3e-4;
+
+/** pH from a net acid concentration (H⁺ minus OH⁻, mol·dm⁻³), with water's own ionisation. */
+export function pHFromExcess(x: number): number {
+  const h = (x + Math.sqrt(x * x + 4 * KW)) / 2;
+  return -Math.log10(h);
+}
+
+export interface IndicatorReading {
+  /** pH of the solution as a whole, and round each electrode. */
+  bulk: number;
+  anode: number;
+  cathode: number;
+  /** 0..1: how far chlorine round the anode has bleached the indicator. */
+  bleach: number;
+}
+
+/**
+ * What universal indicator shows: the solution's own pH as it was made up,
+ * and round each electrode the H⁺ or OH⁻ made there (water oxidised gives H⁺,
+ * water reduced gives OH⁻). The solution is not stirred — in the book's U-tube
+ * the two sides can't mix — so what forms at one electrode stays on its side.
+ * Chlorine dissolving round the anode is acidic (HCl and HOCl) and bleaches
+ * the indicator.
+ */
+export function indicatorReading(current: Setup, progress: Progress): IndicatorReading {
+  const start = freshProgress(current);
+  const bulkExcess = ((start.moles["H⁺"] ?? 0) - (start.moles["OH⁻"] ?? 0)) / VOLUME;
+  // Round the cathode the solution loses H⁺ or gains OH⁻ — the same thing locally: water reduced, or H⁺ (from the
+  // anode, in this well-mixed model) reduced in its place.
+  const madeOH = (progress.electrons["cathode:H2O-red"] ?? 0) + (progress.electrons["cathode:H"] ?? 0);
+  const madeH = progress.electrons["anode:H2O-ox"] ?? 0;
+  const chlorine = (progress.electrons["anode:Cl2"] ?? 0) / 2;
+  // Chlorine in water: Cl₂ + H₂O ⇌ HCl + HOCl, about one H⁺ each (most of the gas bubbles away; a tenth stays).
+  const chlorineAcid = 0.1 * chlorine;
+  return {
+    bulk: pHFromExcess(bulkExcess),
+    anode: pHFromExcess(bulkExcess + (madeH + chlorineAcid) / NEAR),
+    cathode: pHFromExcess(bulkExcess - madeOH / NEAR),
+    bleach: Math.min(1, chlorine / BLEACHED_BY),
+  };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CollParams, DEFAULT_PARAMS, EXAMPLES, forceAt, outcome, plan, squeeze, stateAt } from "./collisions";
+import { CollParams, DEFAULT_PARAMS, EXAMPLES, forceAt, impulseOf, outcome, plan, squeeze, stateAt } from "./collisions";
+import { memo } from "./memo";
 
 const P = (patch: Partial<CollParams> = {}): CollParams => ({ ...DEFAULT_PARAMS, ...patch });
 
@@ -98,9 +99,11 @@ describe("the run", () => {
       const pl = plan(ex.params);
       const { massA, massB } = ex.params;
       const p0 = pl.out.pBefore;
+      // Against a fixed end stop the cart alone isn't an isolated system: only the forces are checked.
+      const isolated = ex.params.kind !== "wall";
       for (let k = 0; k <= 50; k++) {
         const s = stateAt(pl, pl.tc - 0.1 + ((pl.dt + 0.2) * k) / 50);
-        expect(massA * s.vA + massB * s.vB).toBeCloseTo(p0, 6);
+        if (isolated) expect(massA * s.vA + massB * s.vB).toBeCloseTo(p0, 6);
         // And the forces on the two are equal and opposite throughout.
         expect(s.fA).toBeCloseTo(-s.fB, 6);
       }
@@ -150,5 +153,46 @@ describe("the run", () => {
       expect(s.xA - pl.width / 2).toBeGreaterThan(-0.02 * pl.track);
       expect(s.xB + pl.width / 2).toBeLessThan(pl.track * 1.02);
     }
+  });
+});
+
+describe("a cart into a fixed end stop (the impulse practical)", () => {
+  const wall = (patch: Partial<CollParams> = {}) => P({ kind: "wall", massA: 0.5, massB: 99, uA: 0.6, uB: 3, vAGiven: -0.45, contactTime: 0.05, ...patch });
+
+  it("the impulse on the cart is its change in momentum; the stop takes the equal and opposite push", () => {
+    const o = outcome(wall());
+    // Δp = (0,5)(−0,45 − 0,6) = −0,525 kg·m·s⁻¹, F = Δp/Δt = −10,5 N
+    expect(o.dpA).toBeCloseTo(-0.525, 12);
+    expect(o.forceA).toBeCloseTo(-10.5, 9);
+    expect(o.dpB).toBeCloseTo(0.525, 12);
+    expect(impulseOf(wall(), o)).toBe(o.dpA);
+    // The stop never moves, whatever B's mass and velocity were set to.
+    expect(o.vB).toBe(0);
+    expect(o.pBefore).toBeCloseTo(0.3, 12);
+    expect(o.pAfter).toBeCloseTo(-0.225, 12);
+    expect(o.verdict).toBe("inelastic");
+    expect(outcome(wall({ vAGiven: -0.6 })).verdict).toBe("elastic");
+  });
+
+  it("can't carry on through the stop, can't speed up, and can't hit it moving away", () => {
+    expect(outcome(wall({ vAGiven: 0.2 })).possible).toBe(false);
+    expect(outcome(wall({ vAGiven: -0.9 })).problem).toMatch(/Kinetic energy can't increase/);
+    expect(outcome(wall({ uA: -0.5 })).collides).toBe(false);
+  });
+
+  it("the stop stays where it is through the run, and the cart's bumper takes the squeeze", () => {
+    const pl = plan(wall());
+    const start = stateAt(pl, 0);
+    for (const t of [pl.tc / 2, pl.tc + pl.dt / 2, pl.tEnd]) expect(stateAt(pl, t).xB).toBe(start.xB);
+    expect(squeeze(pl, stateAt(pl, pl.tc + pl.dt / 2))).toBeGreaterThan(0);
+  });
+
+  it("the memo works it as Δp = m(v_f − v_i) = impulse, and says momentum isn't conserved", () => {
+    const steps = memo(wall(), outcome(wall()), "right");
+    const text = steps.flatMap((s) => s.lines).join("\n");
+    expect(text).toContain("Δp = m(v_f − v_i) = (0,5)(−0,45 − 0,6) = −0,53 kg·m·s⁻¹");
+    expect(text).toContain("J = F_{net}Δt = Δp = −0,53 N·s");
+    expect(text).toContain("not conserved");
+    expect(steps.map((s) => s.head)).not.toContain("Conservation of momentum");
   });
 });

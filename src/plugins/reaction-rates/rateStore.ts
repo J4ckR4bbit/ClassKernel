@@ -4,7 +4,7 @@
 
 import { create } from "zustand";
 import type { Held } from "./drawing";
-import { DEFAULT_PARAMS, RateParams, Sim, createSim, setCatalyst, setTemperature } from "./rates";
+import { DEFAULT_PARAMS, RateParams, SOLIDS, Sim, createSim, setCatalyst, setTemperature } from "./rates";
 
 export type Speed = 1 | 2 | 4 | 8;
 
@@ -64,8 +64,17 @@ export interface RateState {
   bump(): void;
 }
 
+/** Saved settings, with any choice this version doesn't know put back to the default. */
+function loadParams(): RateParams {
+  const p = load(PARAMS_KEY, DEFAULT_PARAMS);
+  if (!["acid", "peroxide"].includes(p.reaction)) p.reaction = DEFAULT_PARAMS.reaction;
+  if (!(p.solid in SOLIDS)) p.solid = DEFAULT_PARAMS.solid;
+  if (!["lump", "pieces", "powder"].includes(p.surface)) p.surface = DEFAULT_PARAMS.surface;
+  return p;
+}
+
 export const useRates = create<RateState>((set, get) => {
-  const params = load(PARAMS_KEY, DEFAULT_PARAMS);
+  const params = loadParams();
   return {
     params,
     options: load(OPTIONS_KEY, DEFAULT_OPTIONS),
@@ -78,8 +87,10 @@ export const useRates = create<RateState>((set, get) => {
     setParams: (patch) => {
       const s = get();
       const params = { ...s.params, ...patch };
-      // Temperature and the catalyst change the run as it goes; more acid or a different metal starts a new one.
-      if (("concentration" in patch && patch.concentration !== s.params.concentration) || ("surface" in patch && patch.surface !== s.params.surface)) {
+      // Temperature and the catalyst change the run as it goes; more acid, a different metal, another
+      // reaction or a different solid in the peroxide starts a new one.
+      const fresh = (["concentration", "surface", "reaction", "solid"] as const).some((k) => k in patch && patch[k] !== s.params[k]);
+      if (fresh) {
         set({ params, sim: createSim(params, s.seed + 1), seed: s.seed + 1, running: false });
         return;
       }
@@ -104,6 +115,8 @@ export const useRates = create<RateState>((set, get) => {
           surface: s.sim.params.surface,
           particles: s.sim.startAcid,
           catalyst: s.sim.params.catalyst,
+          reaction: s.sim.params.reaction,
+          solid: s.sim.params.solid,
         },
       });
     },

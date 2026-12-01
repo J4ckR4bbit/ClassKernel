@@ -109,8 +109,29 @@ export interface CellState {
   temperature: number;
   saltBridge: boolean;
   electrolyte: string;
-  /** Big electrodes change nothing about the EMF — the point of offering them. */
-  largeElectrodes: boolean;
+  /** A saturated salt bridge, or one diluted twenty times (more resistance). */
+  bridgeStrength: BridgeStrength;
+  /** How much electrode is in each solution: a strip, foil or a mesh. More area changes nothing about the EMF — the point of offering it — only the internal resistance. */
+  area: Area;
+  /** A resistor (and an ammeter) across the cell, so it delivers a current. */
+  load: boolean;
+  /** The resistor, Ω. */
+  loadOhms: number;
+}
+
+export type Area = "strip" | "foil" | "mesh";
+export type BridgeStrength = "saturated" | "dilute";
+
+/**
+ * The cell's internal resistance, Ω, from its electrodes (the less area, the
+ * more) and its salt bridge (diluted twenty times, twenty times as much).
+ * Typical sizes for a school cell, chosen to show the effect, not measured.
+ */
+export const ELECTRODE_R: Record<Area, number> = { strip: 40, foil: 15, mesh: 6 };
+export const BRIDGE_R: Record<BridgeStrength, number> = { saturated: 60, dilute: 1200 };
+
+export function internalResistance(state: Pick<CellState, "area" | "bridgeStrength">): number {
+  return ELECTRODE_R[state.area] + BRIDGE_R[state.bridgeStrength];
 }
 
 /** The non-solid species of a half-cell: the ones with a concentration or a pressure. */
@@ -136,7 +157,10 @@ export const DEFAULT_STATE: CellState = {
   temperature: STANDARD_T,
   saltBridge: true,
   electrolyte: "kno3",
-  largeElectrodes: false,
+  bridgeStrength: "saturated",
+  area: "strip",
+  load: false,
+  loadOhms: 10,
 };
 
 /**
@@ -202,8 +226,14 @@ export interface Analysis {
   /** The two half-cells' own potentials. */
   leftPotential: number;
   rightPotential: number;
-  /** What the voltmeter shows: 0 without a salt bridge. */
+  /** What the voltmeter across the cell shows: the EMF on open circuit, the terminal pd with a load, 0 without a salt bridge. */
   reading: number;
+  /** Internal resistance, Ω. */
+  internalR: number;
+  /** The current through the load, A (0 with none, or no salt bridge). */
+  current: number;
+  /** The pd across the cell's terminals with the load connected: V = E − Ir. */
+  terminal: number;
   /** Whether charge can move: a salt bridge, and an EMF to drive it. */
   running: boolean;
   /** E has fallen to (nearly) zero: the reaction has reached equilibrium. */
@@ -253,6 +283,10 @@ export function analyse(state: CellState): Analysis {
 
   const flat = E < FLAT_BELOW;
   const running = state.saltBridge && !flat;
+  const internalR = internalResistance(state);
+  const emf = Math.max(0, E);
+  const current = state.load && state.saltBridge ? emf / (Math.max(0, state.loadOhms) + internalR) : 0;
+  const terminal = emf - current * internalR;
   return {
     cathodeSide,
     anodeSide,
@@ -272,7 +306,10 @@ export function analyse(state: CellState): Analysis {
     E,
     leftPotential,
     rightPotential,
-    reading: state.saltBridge ? Math.max(0, E) : 0,
+    reading: !state.saltBridge ? 0 : state.load ? terminal : emf,
+    internalR,
+    current,
+    terminal,
     running,
     flat,
     flow: running ? Math.min(1, Math.max(0.15, E / 1.1)) : 0,
@@ -516,8 +553,18 @@ export function talkingPoints(a: Analysis, state: CellState): string[] {
       : `As the cell runs, the reactant concentration falls and the product concentration rises, so Q grows and the EMF drops, until the reaction reaches equilibrium (Q = K) and E = 0 V: a flat cell.`,
   );
   points.push(
-    `Only the concentrations and the temperature change the EMF. Bigger electrodes or more solution leave the reading as it is; they only let the cell deliver current for longer.`,
+    `Only the concentrations and the temperature change the EMF. Bigger electrodes or more solution leave it as it is; they only let the cell deliver more current, for longer.`,
   );
+  if (state.load && state.saltBridge && !a.flat) {
+    points.push(
+      `With the resistor connected a current flows, and some of the EMF is used inside the cell ("lost volts", Ir): the voltmeter reads the terminal pd, V = ε − Ir, less than the EMF. More electrode area and a more concentrated salt bridge lower the internal resistance, so more current flows and less is lost — the EMF itself is unchanged.`,
+    );
+  }
+  if (a.anode.electrode === "Al" || a.cathode.electrode === "Al") {
+    points.push(
+      `A real aluminium strip reads well below this: it is covered by a thin, unreactive layer of aluminium oxide that resists the reaction. Sanding it helps for a while.`,
+    );
+  }
   return points;
 }
 

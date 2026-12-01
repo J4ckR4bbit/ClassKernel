@@ -39,7 +39,7 @@ import {
 } from "./circuit";
 import { Look, Precision, G, SCENE_H, SCENE_W, advanceFlow, drawCircuit, drawPaletteIcon, measure, readingText } from "./drawing";
 import { PRESETS, brightestLamp, presetById } from "./presets";
-import { PartReading, SHORT_CURRENT, cellFigures, meterValue, solve } from "./solve";
+import { PartReading, SHORT_CURRENT, cellFigures, filamentResistance, meterValue, solve } from "./solve";
 import { Mode, Tool, useCircuit } from "./circuitStore";
 import "./circuit-builder.css";
 
@@ -1007,7 +1007,7 @@ export default function CircuitBuilder() {
                         return (
                           <tr key={p.id}>
                             <td>{partName(circuit, p)}</td>
-                            <td className="cb-right cb-num">{resistanceText(p)}</td>
+                            <td className="cb-right cb-num">{resistanceText(p, pr)}</td>
                             <td className="cb-right cb-num">{fmt(Math.abs(pr?.V ?? 0))}</td>
                             <td className="cb-right cb-num">{short ? "∞" : fmt(Math.abs(pr?.I ?? 0))}</td>
                             <td className="cb-right cb-num">{hasPower(p) ? fmt(Math.abs(pr?.P ?? 0)) : "—"}</td>
@@ -1019,7 +1019,7 @@ export default function CircuitBuilder() {
                   </table>
                 )}
                 <p className="muted cb-note">
-                  Ideal meters (an ammeter has no resistance, a voltmeter infinite), ohmic lamps and ideal diodes, as the exam assumes.
+                  Ideal meters (an ammeter has no resistance, a voltmeter infinite), ohmic lamps and ideal diodes, as the exam assumes. A lamp marked as a filament lamp is not ohmic: its resistance rises as it heats.
                   Meters show the size of the reading.
                 </p>
               </>
@@ -1042,6 +1042,8 @@ const EMPTY_PART: Part = {
   r: 0,
   cells: 2,
   R: 1,
+  filament: false,
+  ratedV: 2.5,
   Rmax: 1,
   closed: false,
   rating: 1,
@@ -1054,10 +1056,13 @@ function hasPower(p: Part) {
   return p.type === "resistor" || p.type === "lamp" || p.type === "rheostat";
 }
 
-function resistanceText(p: Part): string {
+function resistanceText(p: Part, r?: PartReading): string {
   switch (p.type) {
-    case "resistor":
     case "lamp":
+      // A filament lamp's resistance is what it is at this current: R = V/I.
+      if (p.filament) return filamentNow(p, r);
+      return formatNumber(p.R, 3);
+    case "resistor":
       return formatNumber(p.R, 3);
     case "rheostat":
       return `${formatNumber(Math.min(p.R, p.Rmax), 3)} of ${formatNumber(p.Rmax, 3)}`;
@@ -1068,6 +1073,12 @@ function resistanceText(p: Part): string {
     default:
       return "—";
   }
+}
+
+/** A filament lamp's resistance at the current it carries now (V/I), or its cold resistance with none. */
+function filamentNow(p: Part, r?: PartReading): string {
+  if (r && Math.abs(r.I) > 1e-9) return formatNumber(Math.abs(r.V / r.I), 3);
+  return formatNumber(filamentResistance(p, 0), 3);
 }
 
 function stateText(p: Part, r: PartReading | undefined): string {
@@ -1155,8 +1166,26 @@ function PartPanel({
           </div>
         </>
       )}
-      {(p.type === "resistor" || p.type === "lamp") && (
-        <NumberField label="Resistance" unit="Ω" value={p.R} min={0} max={1e7} onChange={(v) => onPatch({ R: v }, "R")} />
+      {p.type === "resistor" && <NumberField label="Resistance" unit="Ω" value={p.R} min={0} max={1e7} onChange={(v) => onPatch({ R: v }, "R")} />}
+      {p.type === "lamp" && (
+        <>
+          <label className="cb-check">
+            <input type="checkbox" checked={p.filament} onChange={(e) => onPatch({ filament: e.target.checked })} />
+            Filament lamp: not ohmic (its resistance rises as it heats)
+          </label>
+          {p.filament ? (
+            <>
+              <NumberField label="Working resistance" unit="Ω" value={p.R} min={0} max={1e7} onChange={(v) => onPatch({ R: v }, "R")} />
+              <NumberField label="at its rated pd" unit="V" value={p.ratedV} min={0.01} max={10000} onChange={(v) => onPatch({ ratedV: v }, "ratedV")} />
+              <p className="muted cb-note">
+                Cold, it has about a fifth of its working resistance. Its V–I graph curves: plot V against I as the rheostat changes, and the gradient
+                (its resistance) grows.
+              </p>
+            </>
+          ) : (
+            <NumberField label="Resistance" unit="Ω" value={p.R} min={0} max={1e7} onChange={(v) => onPatch({ R: v }, "R")} />
+          )}
+        </>
       )}
       {p.type === "rheostat" && (
         <>
@@ -1242,6 +1271,12 @@ function PartPanel({
               <dd>{Math.abs(reading.I) >= SHORT_CURRENT ? "∞" : fmt(Math.abs(reading.I))} A</dd>
               <dt>{p.type === "cell" ? "Terminal voltage" : "Voltage across"}</dt>
               <dd>{fmt(Math.abs(reading.V))} V</dd>
+            </>
+          )}
+          {p.type === "lamp" && p.filament && (
+            <>
+              <dt>Resistance now</dt>
+              <dd>{filamentNow(p, reading)} Ω (R = V/I)</dd>
             </>
           )}
           {hasPower(p) && (

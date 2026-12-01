@@ -36,6 +36,10 @@
 .ti-facts dt { font-weight: 600; color: var(--text-dim); }
 .ti-facts dd { margin: 0; line-height: 1.5; }
 .ti-readings td { padding: 3px 8px; font-variant-numeric: tabular-nums; }
+.ti-titres { margin-top: 10px; font-size: 13px; }
+.ti-titres th, .ti-titres td { padding: 4px 8px; white-space: nowrap; }
+.ti-titres .ti-num { text-align: right; font-variant-numeric: tabular-nums; }
+.ti-tick { color: var(--zone-ok); font-weight: 700; }
 
 /* The drop falls from the tip to the surface. */
 .ti-drop { animation: ti-fall 0.45s ease-in forwards; }

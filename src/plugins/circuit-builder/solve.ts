@@ -8,7 +8,9 @@
 //   merged first (union–find), which is what makes a wire across a lamp short
 //   it out and an ammeter across a lamp take all the current.
 // - Resistors, lamps (ohmic, as the IEB assumes) and rheostats are
-//   conductances between nodes; a cell is its emf in series with its internal
+//   conductances between nodes (a lamp marked as a filament lamp is not ohmic:
+//   its resistance follows the pd across it, found by solving again until the
+//   two agree — see solve); a cell is its emf in series with its internal
 //   resistance (a Norton source), or, with none, an exact voltage source. One
 //   with no internal resistance and only wire across it is given a micro-ohm,
 //   so the short circuit comes out as an enormous current instead of a matrix
@@ -385,8 +387,47 @@ function tidy(n: number, scale: number): number {
   return Math.abs(n) < 1e-9 * Math.max(1, scale) ? 0 : n;
 }
 
+/**
+ * A filament lamp's resistance with a pd V across it. The filament warms until
+ * the heat it gives off balances the power it converts, and its resistance
+ * rises with its temperature: R = R_cold + βP, with R_cold a fifth of the
+ * working resistance R at the rated pd V_r and β set so that R(V_r) = R.
+ * With P = V²/R that is R² − R_cold·R − βV² = 0.
+ */
+export const FILAMENT_COLD = 0.2;
+export function filamentResistance(p: Pick<Part, "R" | "ratedV">, V: number): number {
+  const hot = Math.max(p.R, EPS);
+  const cold = FILAMENT_COLD * hot;
+  const beta = ((hot - cold) * hot) / Math.max(p.ratedV * p.ratedV, EPS);
+  return (cold + Math.sqrt(cold * cold + 4 * beta * V * V)) / 2;
+}
+
 /** Solve the circuit as it stands: every part's current, voltage and power, and every wire's current. */
 export function solve(c: Circuit): Solution {
+  const lamps = c.parts.filter((p) => p.type === "lamp" && p.filament && p.R > EPS);
+  if (lamps.length === 0) return solveOhmic(c);
+  // Each filament lamp starts at its working resistance; solve, set each to
+  // the resistance its pd gives, and repeat (half-steps, so it settles) until
+  // nothing changes. The readings are then those of the lamps as they are.
+  const R = new Map(lamps.map((l) => [l.id, l.R]));
+  let sol = solveOhmic(c);
+  for (let round = 0; round < 300; round++) {
+    const withR: Circuit = { ...c, parts: c.parts.map((p) => (R.has(p.id) ? { ...p, R: R.get(p.id)! } : p)) };
+    sol = solveOhmic(withR);
+    let change = 0;
+    for (const l of lamps) {
+      const target = filamentResistance(l, Math.abs(sol.parts[l.id]?.V ?? 0));
+      const now = R.get(l.id)!;
+      const next = round < 200 ? now + 0.5 * (target - now) : target;
+      change = Math.max(change, Math.abs(next - now) / Math.max(now, EPS));
+      R.set(l.id, next);
+    }
+    if (change < 1e-10) break;
+  }
+  return sol;
+}
+
+function solveOhmic(c: Circuit): Solution {
   const blown = new Set(c.parts.filter((p) => p.type === "fuse" && p.blown).map((p) => p.id));
   const newlyBlown: string[] = [];
   const diodes = c.parts.filter((p) => p.type === "diode");

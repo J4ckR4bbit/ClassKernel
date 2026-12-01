@@ -6,13 +6,18 @@
 // Right is positive throughout this module; the view turns it round when the
 // teacher chooses left as positive. A starts on the left, B on the right.
 //
+// "wall": B is an end stop fixed to the track (and so to the Earth), as in the
+// impulse practical where a cart rolls into the stop and bounces back. B never
+// moves; the cart's own momentum changes, and the impulse the stop gives it is
+// that change, J = Δp.
+//
 // The contact itself lasts Δt, with the force between them rising and falling
 // as half a sine wave: F(τ) = F_max sin(πτ/Δt). Its area is the impulse,
 // J = Δp, and its average Δp/Δt — the papers' F_net = Δp/Δt. The velocities
 // change smoothly through the contact, keeping the total momentum constant at
 // every instant.
 
-export type Kind = "stick" | "elastic" | "given" | "explosion";
+export type Kind = "stick" | "elastic" | "given" | "explosion" | "wall";
 
 export interface CollParams {
   kind: Kind;
@@ -22,7 +27,7 @@ export interface CollParams {
   /** Velocities before, m·s⁻¹, right positive. In an explosion both start at uA. */
   uA: number;
   uB: number;
-  /** A's velocity after, for "given" and "explosion", m·s⁻¹. */
+  /** A's velocity after, for "given", "explosion" and "wall", m·s⁻¹. */
   vAGiven: number;
   /** How long they are in contact, s. */
   contactTime: number;
@@ -57,13 +62,21 @@ const ek = (m: number, v: number) => 0.5 * m * v * v;
 
 /** Velocities before, as the kind of interaction has them (an explosion starts with both together). */
 export function before(p: CollParams): { uA: number; uB: number } {
+  if (p.kind === "wall") return { uA: p.uA, uB: 0 };
   return p.kind === "explosion" ? { uA: p.uA, uB: p.uA } : { uA: p.uA, uB: p.uB };
+}
+
+/** The object whose impulse the graphs shade and the comparison keeps: B, or the cart when it hits a fixed end stop. */
+export function impulseOf(p: CollParams, o: Outcome): number {
+  return p.kind === "wall" ? o.dpA : o.dpB;
 }
 
 export function outcome(p: CollParams): Outcome {
   const { uA, uB } = before(p);
   const mA = p.massA;
-  const mB = p.massB;
+  const wall = p.kind === "wall";
+  // A fixed end stop has no momentum or kinetic energy of its own.
+  const mB = wall ? 0 : p.massB;
   const pBefore = mA * uA + mB * uB;
   const ekBefore = ek(mA, uA) + ek(mB, uB);
   const collides = p.kind === "explosion" || uA > uB + 1e-12;
@@ -74,6 +87,8 @@ export function outcome(p: CollParams): Outcome {
     else if (p.kind === "elastic") {
       vA = ((mA - mB) * uA + 2 * mB * uB) / (mA + mB);
       vB = ((mB - mA) * uB + 2 * mA * uA) / (mA + mB);
+    } else if (wall) {
+      vA = p.vAGiven;
     } else {
       vA = p.vAGiven;
       vB = (pBefore - mA * vA) / mB;
@@ -83,7 +98,14 @@ export function outcome(p: CollParams): Outcome {
   let possible = true;
   let problem = "";
   if (!collides) {
-    problem = uA === uB ? "They move together at the same speed: A never reaches B." : "A is not catching B: they never collide.";
+    problem = wall
+      ? "The cart is not moving towards the end stop: it never reaches it."
+      : uA === uB
+        ? "They move together at the same speed: A never reaches B."
+        : "A is not catching B: they never collide.";
+  } else if (wall && vA > 1e-9) {
+    possible = false;
+    problem = "Impossible: after hitting the end stop the cart can't carry on through it. Its velocity after must be zero or back the way it came.";
   } else if (vA > vB + 1e-9) {
     possible = false;
     problem =
@@ -94,7 +116,8 @@ export function outcome(p: CollParams): Outcome {
     problem = "Kinetic energy can't increase in a collision unless energy is released (an explosive or a spring): check A's velocity after.";
   }
   const dpA = mA * (vA - uA);
-  const dpB = mB * (vB - uB);
+  // The stop is pushed as hard as it pushes: Newton's third law (the Earth takes the momentum).
+  const dpB = wall ? -dpA : mB * (vB - uB);
   const dt = Math.max(1e-6, p.contactTime);
   let verdict: Outcome["verdict"] = "none";
   if (collides) {
@@ -226,5 +249,6 @@ export const EXAMPLES: Example[] = [
   { id: "elastic-bounce", name: "Elastic: a light ball bounces off a heavy one", params: { kind: "elastic", massA: 0.5, massB: 2, uA: 4, uB: 0, vAGiven: 0, contactTime: 0.02 } },
   { id: "given-bounce", name: "A bounces back at 1 m·s⁻¹: find B's velocity", params: { kind: "given", massA: 0.4, massB: 1.2, uA: 5, uB: 0, vAGiven: -1, contactTime: 0.08 } },
   { id: "explosion", name: "A spring pushes two trolleys apart", params: { kind: "explosion", massA: 1, massB: 2, uA: 0, uB: 0, vAGiven: -2, contactTime: 0.2 } },
+  { id: "end-stop", name: "A cart bounces off a fixed end stop: impulse = Δp", params: { kind: "wall", massA: 0.5, massB: 2, uA: 0.6, uB: 0, vAGiven: -0.45, contactTime: 0.05 } },
   { id: "car-truck", name: "A car runs into a truck; they lock together", params: { kind: "stick", massA: 1200, massB: 3000, uA: 15, uB: 5, vAGiven: 0, contactTime: 0.2 } },
 ];

@@ -9,6 +9,11 @@ import {
   VM,
   advance,
   analyse,
+  currentAt,
+  decompositionVoltage,
+  indicatorReading,
+  meltOf,
+  pHFromExcess,
   concentrationOf,
   fileNameFor,
   freshProgress,
@@ -56,6 +61,8 @@ describe("what forms at each electrode", () => {
     ki: { cathode: "2H₂O(l) + 2e⁻ → H₂(g) + 2OH⁻(aq)", anode: "2I⁻(aq) → I₂(aq) + 2e⁻", net: "2H₂O(l) + 2I⁻(aq) → H₂(g) + 2OH⁻(aq) + I₂(aq)", volts: 1.37 },
     "nacl-molten": { cathode: "Na⁺ + e⁻ → Na(l)", anode: "2Cl⁻ → Cl₂(g) + 2e⁻", net: "2Na⁺ + 2Cl⁻ → 2Na(l) + Cl₂(g)", volts: 4.07 },
     "pbbr2-molten": { cathode: "Pb²⁺ + 2e⁻ → Pb(l)", anode: "2Br⁻ → Br₂(g) + 2e⁻", net: "Pb²⁺ + 2Br⁻ → Pb(l) + Br₂(g)", volts: 1.2 },
+    "zncl2-molten": { cathode: "Zn²⁺ + 2e⁻ → Zn(s)", anode: "2Cl⁻ → Cl₂(g) + 2e⁻", net: "Zn²⁺ + 2Cl⁻ → Zn(s) + Cl₂(g)", volts: 2.12 },
+    "brine-indicator": { cathode: "2H₂O(l) + 2e⁻ → H₂(g) + 2OH⁻(aq)", anode: "2Cl⁻(aq) → Cl₂(g) + 2e⁻", net: "2H₂O(l) + 2Cl⁻(aq) → H₂(g) + 2OH⁻(aq) + Cl₂(g)", volts: 2.19 },
   };
 
   it("covers every set-up", () => {
@@ -66,7 +73,7 @@ describe("what forms at each electrode", () => {
     it(id, () => {
       const setup = presetSetup(id);
       const a = atStart(setup);
-      const molten = a.electrolyte.molten;
+      const molten = meltOf(a.electrolyte);
       expect(reductionText(a.cathode.couple, molten)).toBe(want.cathode);
       expect(oxidationText(a.anode.couple, molten)).toBe(want.anode);
       expect(netText(a)).toBe(want.net);
@@ -230,5 +237,71 @@ describe("words and numbers", () => {
 
   it("names the saved picture after the cell", () => {
     expect(fileNameFor(presetSetup("refining"))).toBe("electrolysis_cuso4_cu_impure_cu.png");
+  });
+});
+
+describe("molten zinc chloride (EL-01)", () => {
+  it("zinc at the cathode as a solid, chlorine at the anode, and no water to compete", () => {
+    const setup = presetSetup("zncl2-molten");
+    const a = analyse(setup, freshProgress(setup));
+    expect(reductionText(a.cathode.couple, meltOf(a.electrolyte))).toBe("Zn²⁺ + 2e⁻ → Zn(s)");
+    expect(oxidationText(a.anode.couple, meltOf(a.electrolyte))).toBe("2Cl⁻ → Cl₂(g) + 2e⁻");
+    expect(a.cathodeList.map((c) => c.agent)).toEqual(["Zn²⁺"]);
+    // The least emf from the table: 1,36 − (−0,76) = 2,12 V.
+    expect(a.minVoltage).toBeCloseTo(2.12, 9);
+    const points = talkingPoints(setup, run(setup, 2, 600), a).join(" ");
+    expect(points).toMatch(/grey solid/);
+    expect(points).not.toMatch(/as a liquid/);
+  });
+});
+
+describe("raising the supply's pd (EL-03)", () => {
+  const brine = presetSetup("brine-indicator");
+  const a = analyse(brine, freshProgress(brine));
+
+  it("no current until the pd passes E°'s least voltage and the gases' overpotential", () => {
+    // Cl₂ at the anode and H₂ at the cathode: 1,36 − (−0,83) = 2,19 V from E°, plus 0,1 + 0,3.
+    expect(a.minVoltage).toBeCloseTo(2.19, 9);
+    expect(decompositionVoltage(a)).toBeCloseTo(2.59, 9);
+    expect(currentAt(a, 2.19)).toBe(0);
+    expect(currentAt(a, 2.5)).toBe(0);
+    expect(currentAt(a, 4.59)).toBeCloseTo(1, 9);
+    expect(currentAt(a, 50, 5)).toBe(5);
+  });
+
+  it("acidified water needs more: oxygen's overpotential is the largest", () => {
+    const water = presetSetup("water");
+    const w = analyse(water, freshProgress(water));
+    expect(decompositionVoltage(w) - w.minVoltage).toBeCloseTo(0.8, 9);
+  });
+});
+
+describe("universal indicator (EL-03)", () => {
+  it("turns basic round the cathode and is bleached round the anode in brine", () => {
+    const brine = presetSetup("brine-indicator");
+    const start = indicatorReading(brine, freshProgress(brine));
+    expect(start.bulk).toBeCloseTo(7, 6);
+    expect(start.anode).toBeCloseTo(7, 6);
+    expect(start.bleach).toBe(0);
+    const later = indicatorReading(brine, run(brine, 1, 120));
+    expect(later.cathode).toBeGreaterThan(11);
+    // Acidic on the anode's side: the NaOH stays on the cathode's.
+    expect(later.anode).toBeLessThan(4);
+    expect(later.bulk).toBeCloseTo(7, 6);
+    expect(later.bleach).toBeGreaterThan(0.5);
+  });
+
+  it("dilute sodium chloride: oxygen, so acid round the anode without bleaching", () => {
+    const dilute = { ...presetSetup("nacl-dilute"), indicator: true };
+    const r = indicatorReading(dilute, run(dilute, 0.5, 120));
+    expect(r.anode).toBeLessThan(4);
+    expect(r.bleach).toBe(0);
+    expect(r.cathode).toBeGreaterThan(10);
+  });
+
+  it("pH from an excess of acid or base, with water's own ions", () => {
+    expect(pHFromExcess(0)).toBeCloseTo(7, 9);
+    expect(pHFromExcess(0.01)).toBeCloseTo(2, 3);
+    expect(pHFromExcess(-0.01)).toBeCloseTo(12, 3);
   });
 });

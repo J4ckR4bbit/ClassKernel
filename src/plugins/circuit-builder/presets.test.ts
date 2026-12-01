@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Circuit, Part, junctions, looseEnds, terminals, updatePart, inGrid, fits } from "./circuit";
+import { Circuit, Part, fromFile, junctions, looseEnds, terminals, toFile, updatePart, inGrid, fits } from "./circuit";
 import { PRESETS, presetById } from "./presets";
-import { cellFigures, meterValue, solve } from "./solve";
+import { FILAMENT_COLD, cellFigures, filamentResistance, meterValue, solve } from "./solve";
 
 // Every example circuit against the answers worked by hand, so the readings a
 // teacher copies into a memo are right.
@@ -139,5 +139,56 @@ describe("the examples' readings", () => {
   it("draw junction dots where branches meet", () => {
     // The parallel example has its junctions at the four corners of the branches.
     expect(junctions(load("parallel-ammeters")).length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("a filament lamp (not ohmic)", () => {
+  const withRheostat = (c: Circuit, R: number) => {
+    const rh = c.parts.find((p) => p.type === "rheostat")!;
+    return updatePart(c, rh.id, { R });
+  };
+
+  it("its resistance follows its pd: a fifth of the working value cold, the working value at the rated pd", () => {
+    const lamp = { R: 8.3, ratedV: 2.5 };
+    expect(filamentResistance(lamp, 0)).toBeCloseTo(8.3 * FILAMENT_COLD, 12);
+    expect(filamentResistance(lamp, 2.5)).toBeCloseTo(8.3, 9);
+    expect(filamentResistance(lamp, 1)).toBeLessThan(filamentResistance(lamp, 2));
+  });
+
+  it("the example settles where the lamp's resistance agrees with V/I, and V–I curves as the rheostat changes", () => {
+    const c = load("filament-lamp");
+    const lamp = byLabel(c, "L");
+    const points = [30, 20, 12, 6, 2, 0].map((R) => {
+      const s = solve(withRheostat(c, R));
+      const r = s.parts[lamp.id];
+      // V and I through the lamp agree with the resistance its pd gives it.
+      expect(Math.abs(r.V / r.I)).toBeCloseTo(filamentResistance(lamp, Math.abs(r.V)), 6);
+      // The meters read the lamp's own current and pd.
+      expect(meterValue(byLabel(c, "V"), s.parts[byLabel(c, "V").id])).toBeCloseTo(Math.abs(r.V), 9);
+      return { V: Math.abs(r.V), I: Math.abs(r.I) };
+    });
+    // More current each time, and the resistance V/I rises with it: a curve, not a straight line.
+    for (let i = 1; i < points.length; i++) {
+      expect(points[i].I).toBeGreaterThan(points[i - 1].I);
+      expect(points[i].V / points[i].I).toBeGreaterThan(points[i - 1].V / points[i - 1].I);
+    }
+  });
+
+  it("switched to ohmic, the same lamp gives a straight line through the origin", () => {
+    const c = load("filament-lamp");
+    const lamp = byLabel(c, "L");
+    const ohmic = updatePart(c, lamp.id, { filament: false });
+    for (const R of [30, 10, 0]) {
+      const r = solve(withRheostat(ohmic, R)).parts[lamp.id];
+      expect(Math.abs(r.V / r.I)).toBeCloseTo(8.3, 9);
+    }
+  });
+
+  it("is kept when a circuit is saved and opened again", () => {
+    const c = load("filament-lamp");
+    const back = fromFile(toFile(c))!;
+    const lamp = back.parts.find((p) => p.type === "lamp")!;
+    expect(lamp.filament).toBe(true);
+    expect(lamp.ratedV).toBe(2.5);
   });
 });

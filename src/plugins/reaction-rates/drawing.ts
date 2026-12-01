@@ -6,8 +6,9 @@
 
 import { niceScale } from "../scale";
 import { INK, line, richText, text } from "../shared/canvas";
+import { formatFixed } from "../numbers";
 import { drawAxes, frame, plot } from "../shared/graph";
-import { ATOM_R, BOX, EA, EA_CATALYSED, PARTICLE_R, Sim, Surface, activationEnergy, kT, limiting, mbDensity } from "./rates";
+import { ATOM_R, BOX, EA, EA_CATALYSED, INITIAL_SPAN, PARTICLE_R, Reaction, SOLIDS, Sim, Solid, Surface, activationEnergy, initialRate, kT, limiting, mbDensity } from "./rates";
 
 export const SCENE_W = 1000;
 export const SCENE_H = 480;
@@ -47,12 +48,21 @@ function particle(ctx: CanvasRenderingContext2D, x: number, y: number, angle: nu
   ctx.stroke();
 }
 
-function atom(ctx: CanvasRenderingContext2D, x: number, y: number, look: SceneLook) {
+/** A grain's colour: the metal grey, or the catalyst's own (black MnO₂, copper, lead). */
+const GRAIN: Record<string, [string, string]> = {
+  metal: [COL.atom, "#616161"],
+  mno2: ["#3e2723", "#000"],
+  cu: ["#d4834a", "#8d4a1f"],
+  pb: ["#78909c", "#455a64"],
+};
+
+function atom(ctx: CanvasRenderingContext2D, x: number, y: number, look: SceneLook, kind = "metal") {
+  const [fill, edge] = GRAIN[kind] ?? GRAIN.metal;
   ctx.beginPath();
   ctx.arc(x, y, ATOM_R, 0, Math.PI * 2);
-  ctx.fillStyle = look.screen ? COL.atom : "#fff";
+  ctx.fillStyle = look.screen ? fill : "#fff";
   ctx.fill();
-  ctx.strokeStyle = look.screen ? "#616161" : INK;
+  ctx.strokeStyle = look.screen ? edge : INK;
   ctx.lineWidth = 1.2;
   ctx.stroke();
 }
@@ -77,8 +87,11 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, co
 /** The beaker as it is now, with a key on the right. */
 export function drawScene(ctx: CanvasRenderingContext2D, sim: Sim, look: SceneLook) {
   ctx.lineCap = "round";
-  // The solution and the beaker.
-  ctx.fillStyle = look.screen ? "#e3f2fd" : "#fff";
+  const peroxide = sim.params.reaction === "peroxide";
+  const solid = sim.params.solid;
+  const grain = peroxide ? solid : "metal";
+  // The solution and the beaker: dissolved copper(II) sulfate turns it pale blue.
+  ctx.fillStyle = look.screen ? (peroxide && solid === "cuso4" ? "#b3d9f7" : "#e3f2fd") : "#fff";
   ctx.fillRect(OX, OY, BOX.w, BOX.h);
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
@@ -91,10 +104,11 @@ export function drawScene(ctx: CanvasRenderingContext2D, sim: Sim, look: SceneLo
   ctx.lineWidth = 1;
   ctx.strokeStyle = look.screen ? "#90caf9" : "#999";
   line(ctx, OX, OY, OX + BOX.w, OY);
-  text(ctx, "acid solution", OX + 10, OY + 16, "left", 14, look.screen ? "#1565c0" : INK, "700");
+  const solution = !peroxide ? "acid solution" : solid === "cuso4" ? "hydrogen peroxide with copper(II) sulfate dissolved" : "hydrogen peroxide solution";
+  text(ctx, solution, OX + 10, OY + 16, "left", 14, look.screen ? "#1565c0" : INK, "700");
 
   const ea = activationEnergy(sim.params);
-  for (const a of sim.atoms) if (a.alive) atom(ctx, OX + a.x, OY + a.y, look);
+  for (const a of sim.atoms) if (a.alive) atom(ctx, OX + a.x, OY + a.y, look, grain);
   for (const ion of sim.ions) {
     const k = 1 - (sim.t - ion.t) / 1.6;
     ctx.globalAlpha = Math.max(0, k);
@@ -122,7 +136,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, sim: Sim, look: SceneLo
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
-  text(ctx, "metal", OX + BOX.w - 10, OY + BOX.h - 170, "right", 14, look.screen ? "#616161" : INK, "700");
+  if (!peroxide) text(ctx, "metal", OX + BOX.w - 10, OY + BOX.h - 170, "right", 14, look.screen ? "#616161" : INK, "700");
+  else if (sim.atoms.length) text(ctx, `${SOLIDS[solid].formula}: the catalyst`, OX + BOX.w - 10, OY + BOX.h - 200, "right", 14, look.screen ? "#4e342e" : INK, "700");
 
   // The key.
   const kx = OX + BOX.w + 34;
@@ -131,18 +146,20 @@ export function drawScene(ctx: CanvasRenderingContext2D, sim: Sim, look: SceneLo
   text(ctx, "Key", kx, ky - 4, "left", 15, INK, "700");
   ky += 28;
   particle(ctx, kx + 10, ky, 0, false, look);
-  label("acid particle; its red");
+  label(peroxide ? "H₂O₂ molecule; its red" : "acid particle; its red");
   label("half is the reactive end", 17);
   ky += 44;
   particle(ctx, kx + 10, ky, 0, true, look);
   label("E_k ≥ E_a: enough energy");
   ky += 34;
-  atom(ctx, kx + 10, ky, look);
-  label("metal atom");
-  ky += 34;
+  if (!peroxide || sim.atoms.length) {
+    atom(ctx, kx + 10, ky, look, grain);
+    label(peroxide ? "catalyst: not used up" : "metal atom");
+    ky += 34;
+  }
   burst(ctx, kx + 10, ky, 0.7, look.screen ? COL.hit : INK);
   label("effective collision:");
-  label("the metal reacts, gas forms", 17);
+  label(peroxide ? "H₂O₂ decomposes, O₂ forms" : "the metal reacts, gas forms", 17);
   ky += 44;
   ring(ctx, kx + 10, ky, 0.5, look.screen ? COL.energy : "#777");
   label("bounces off: not");
@@ -159,7 +176,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, sim: Sim, look: SceneLo
   ctx.strokeStyle = look.screen ? COL.bubble : INK;
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  label("bubble of gas");
+  label(peroxide ? "bubble of oxygen" : "bubble of gas");
   text(ctx, `t = ${sim.t.toFixed(1).replace(".", ",")} s`, OX + BOX.w, OY - 16, "right", 15, look.screen ? GREY : INK);
 }
 
@@ -173,6 +190,8 @@ export interface Held {
   surface: Surface;
   particles: number;
   catalyst: boolean;
+  reaction: Reaction;
+  solid: Solid;
 }
 
 export interface GraphLook {
@@ -239,9 +258,17 @@ export function drawGraphs(ctx: CanvasRenderingContext2D, sim: Sim, held: Held |
     ctx.setLineDash(dashed ? [5, 5] : []);
     line(ctx, f.X(E), f.Y(0), f.X(E), f.top + 8);
     ctx.setLineDash([]);
-    richText(ctx, label, f.X(E) + 4, f.top + 6, "left", 14, INK, "700");
+    // A line close to the axis puts its label lower, clear of the axis's own label.
+    richText(ctx, label, f.X(E) + 4, f.top + (E < 2.5 ? 30 : 6), "left", 14, INK, "700");
   };
-  if (sim.params.catalyst) {
+  if (sim.params.reaction === "peroxide") {
+    const s = sim.params.solid;
+    if (s === "none") eaLine(SOLIDS.none.ea, "E_a (no catalyst)", false);
+    else {
+      eaLine(SOLIDS.none.ea, "E_a (none)", true);
+      eaLine(SOLIDS[s].ea, `E_a (${SOLIDS[s].formula})`, false);
+    }
+  } else if (sim.params.catalyst) {
     eaLine(EA, "E_a", true);
     eaLine(EA_CATALYSED, "E_a (catalysed)", false);
   } else eaLine(EA, "E_a", false);
@@ -249,7 +276,9 @@ export function drawGraphs(ctx: CanvasRenderingContext2D, sim: Sim, held: Held |
   const notes: Array<[string, string]> = [["shaded: E_k ≥ E_a", look.screen ? "#e65100" : INK]];
   if (look.histogram) notes.push(["bars: the beaker now", look.screen ? "#1e88e5" : INK]);
   if (held) notes.push(["dashed: the kept run", look.screen ? "#78909c" : "#555"]);
-  notes.forEach(([note, colour], i) => richText(ctx, note, f.X(eMax) - 4, f.top + 70 + i * 20, "right", 13, colour, "700"));
+  // Right-aligned against the edge — or, with a line far out on the right (H₂O₂'s own Eₐ), just left of it.
+  const farLine = sim.params.reaction === "peroxide" && sim.params.solid !== "none" ? SOLIDS.none.ea : eMax;
+  notes.forEach(([note, colour], i) => richText(ctx, note, f.X(farLine) - 8, f.top + 70 + i * 20, "right", 13, colour, "700"));
 
   // Gas formed against time.
   const finalGas = limiting(sim.params).finalGas;
@@ -268,4 +297,17 @@ export function drawGraphs(ctx: CanvasRenderingContext2D, sim: Sim, held: Held |
   }
   if (held) plot(ctx, g, held.gas, look.screen ? "#90a4ae" : "#777", 2.2, [7, 5]);
   plot(ctx, g, sim.gas, look.screen ? "#2e7d32" : INK, 2.8);
+  // The initial rate: the line fitted to the first few seconds, carried on a little so its slope is easy to see.
+  const rate = initialRate(sim.gas, INITIAL_SPAN);
+  if (rate !== null && !look.question) {
+    const t1 = Math.min(g.x.max, INITIAL_SPAN * 1.8);
+    const g1 = Math.min(gMax, rate * t1);
+    const tEnd = rate > 0 ? Math.min(t1, g1 / rate) : t1;
+    ctx.strokeStyle = look.screen ? "#bf360c" : INK;
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([6, 4]);
+    line(ctx, g.X(0), g.Y(0), g.X(tEnd), g.Y(rate * tEnd));
+    ctx.setLineDash([]);
+    richText(ctx, `initial rate = ${formatFixed(rate, 1)} bubbles·s⁻¹`, g.X(tEnd) + 6, g.Y(rate * tEnd), "left", 13, look.screen ? "#bf360c" : INK, "700");
+  }
 }

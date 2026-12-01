@@ -24,6 +24,7 @@ import {
   volumeText,
 } from "./chemistry";
 import { BURETTE_CAPACITY, useTitration } from "./titrationStore";
+import { CONCORDANT_WITHIN, concordance, flaskConcentrationFrom, titreVolume } from "./titres";
 import "../shared/tool-layout.css";
 import "./titration.css";
 
@@ -117,7 +118,10 @@ export default function Titration() {
   const solubilityWarning = [setup.burette, setup.flask]
     .filter((p) => p.solute.solubility !== undefined && p.concentration > p.solute.solubility)
     .map((p) => `${p.solute.formula} only dissolves to about ${concentrationText(p.solute.solubility!)}; at ${concentrationText(p.concentration)} it would be a suspension. The simulation treats it as dissolved.`);
-  const empty = t.added >= BURETTE_CAPACITY - 1e-9;
+  const empty = t.added >= BURETTE_CAPACITY - t.startReading - 1e-9;
+  const reading = t.startReading + t.added;
+  const conc = concordance(t.titres);
+  const fromTitre = conc.average === null ? null : flaskConcentrationFrom(setup, conc.average);
 
   const addButtons = (
     <div className="ti-add">
@@ -176,6 +180,89 @@ export default function Titration() {
                 <Icon name="co_present" size={20} /> Show to class
               </button>
             </div>
+          </div>
+
+          <div className="panel">
+            <h3>Titres</h3>
+            <p className="muted ti-note">
+              A rough titration first, then accurate ones until two agree within {formatFixed(CONCORDANT_WITHIN, 2)} cm³. Run to the end point, record, then start the
+              next with a fresh flask and the burette refilled near zero.
+            </p>
+            <div className="row ti-row">
+              <button onClick={t.recordTitre} disabled={t.added <= 0}>
+                <Icon name="note_add" size={20} /> Record the titre
+              </button>
+              <button onClick={t.nextTitration} title="A fresh flask of the same solution, and the burette refilled to a reading near zero">
+                <Icon name="restart_alt" size={20} /> Next titration
+              </button>
+            </div>
+            {t.titres.length > 0 && (
+              <div className="table-scroll">
+                <table className="data ti-titres">
+                  <thead>
+                    <tr>
+                      <th>Titration</th>
+                      {t.titres.map((_, i) => (
+                        <th key={i} className="ti-num">
+                          {i === 0 ? "Rough" : i}
+                          {conc.concordant.includes(i) && (
+                            <span className="ti-tick" title="Concordant" aria-label="concordant">
+                              {" "}
+                              ✓
+                            </span>
+                          )}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Final reading (cm³)</td>
+                      {t.titres.map((x, i) => (
+                        <td key={i} className="ti-num">
+                          {formatFixed(x.final, 2)}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td>Initial reading (cm³)</td>
+                      {t.titres.map((x, i) => (
+                        <td key={i} className="ti-num">
+                          {formatFixed(x.initial, 2)}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th scope="row">Titre (cm³)</th>
+                      {t.titres.map((x, i) => (
+                        <td key={i} className="ti-num">
+                          <b>{formatFixed(titreVolume(x), 2)}</b>
+                        </td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {t.titres.length > 0 && (
+              <p className="ti-note">
+                {conc.average === null
+                  ? t.titres.length === 1
+                    ? "That was the rough titration: it shows roughly where the end point is. Now do accurate ones, adding drop by drop near it."
+                    : `No two accurate titres agree within ${formatFixed(CONCORDANT_WITHIN, 2)} cm³ yet: do another.`
+                  : `Average of the concordant titres: ${formatFixed(conc.average, 2)} cm³`}
+              </p>
+            )}
+            {t.titres.length > 0 && (
+              <div className="row ti-row">
+                <button className="small" onClick={() => t.removeTitre(t.titres.length - 1)}>
+                  Remove the last titre
+                </button>
+                <button className="small" onClick={t.clearTitres}>
+                  Clear the titres
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="panel">
@@ -248,7 +335,7 @@ export default function Titration() {
         <div className="ti-bench">
           <div className="ti-apparatus-box">
             <Apparatus
-              added={t.added}
+              added={reading}
               flaskVolume={flaskVolume}
               colour={colour}
               dropKey={t.drops}
@@ -271,7 +358,7 @@ export default function Titration() {
             <div className="ti-readouts">
               <div className="ti-readout">
                 <span className="ti-readout-label">Burette reading</span>
-                <span className="ti-readout-value">{volumeText(t.added)}</span>
+                <span className="ti-readout-value">{volumeText(reading)}</span>
               </div>
               <div className="ti-readout">
                 <span className="ti-readout-label">pH</span>
@@ -324,6 +411,19 @@ export default function Titration() {
                 <>
                   <dt>Equivalence</dt>
                   <dd className="muted">Hidden: the class finds it from the colour change and works the concentration out.</dd>
+                </>
+              )}
+              {conc.average !== null && fromTitre !== null && (
+                <>
+                  <dt>From the titres</dt>
+                  <dd>
+                    Average of the concordant titres ({conc.concordant.map((i) => `titration ${i}`).join(", ")}): {formatFixed(conc.average, 2)} cm³.
+                    <br />
+                    c({flask.formula}) = c({burette.formula}) × V × {burette.equivalents} ÷ ({flask.equivalents} × V({flask.formula})) = {formatNumber(t.buretteConcentration, 4)} ×{" "}
+                    {formatFixed(conc.average, 2)} × {burette.equivalents} ÷ ({flask.equivalents} × {formatNumber(t.flaskVolume, 2)}) ={" "}
+                    <b>{formatNumber(Number(fromTitre.toPrecision(3)), 4)} mol·dm⁻³</b>
+                    {reveal ? ` (made up as ${concentrationText(t.flaskConcentration)})` : ""}. The rough titre is left out of the average.
+                  </dd>
                 </>
               )}
               {solubilityWarning.map((w, i) => (
