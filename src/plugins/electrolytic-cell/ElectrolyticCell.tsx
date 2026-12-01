@@ -3,6 +3,7 @@ import { useAppPick } from "../../store/appStore";
 import { savePluginFile } from "../host";
 import { canvasToPng } from "../png";
 import { formatFixed } from "../numbers";
+import DecimalInput from "../shared/DecimalInput";
 import { enterFullscreen, restoreWindow } from "../../lib/teachingWindow";
 import Icon from "../../components/Icon";
 import Segmented from "../../components/Segmented";
@@ -384,18 +385,12 @@ export default function ElectrolyticCell() {
                 <div className="gc-amount-head">
                   <span className="gc-amount-label">[{el.formula}]</span>
                   <span className="gc-amount-value">
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      aria-label={`Concentration of ${el.formula} in mol·dm⁻³`}
+                    <DecimalInput
+                      label={`Concentration of ${el.formula} in mol·dm⁻³`}
                       value={setup.concentration}
                       min={0.01}
                       max={el.maxConcentration}
-                      step="any"
-                      onChange={(e) => {
-                        const n = parseFloat(e.target.value);
-                        if (Number.isFinite(n) && n > 0) change({ concentration: Math.min(el.maxConcentration, Math.max(0.01, n)) });
-                      }}
+                      onChange={(n) => change({ concentration: n })}
                     />
                     <span className="muted">mol·dm⁻³</span>
                   </span>
@@ -451,19 +446,7 @@ export default function ElectrolyticCell() {
               <div className="gc-amount-head">
                 <span className="gc-amount-label">Current</span>
                 <span className="gc-amount-value">
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    aria-label="Current in amperes"
-                    value={amperes}
-                    min={0.1}
-                    max={MAX_AMPS}
-                    step={0.1}
-                    onChange={(e) => {
-                      const n = parseFloat(e.target.value);
-                      if (Number.isFinite(n) && n > 0) changeCurrent(n);
-                    }}
-                  />
+                  <DecimalInput label="Current in amperes" value={amperes} min={0.1} max={MAX_AMPS} decimals={2} onChange={changeCurrent} />
                   <span className="muted">A</span>
                 </span>
               </div>

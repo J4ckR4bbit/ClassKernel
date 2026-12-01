@@ -27,7 +27,7 @@
 /* Each canvas is sized from its box in script (sizeCanvas), keeping its picture's shape. */
 .sl-sketch, .sl-fbd, .sl-graph { display: block; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
 .sl-sketch { box-shadow: 0 2px 10px rgba(29, 39, 51, 0.12); }
-.sl-sketch-box, .sl-fbd-box { min-width: 0; min-height: 0; display: flex; justify-content: center; }
+.sl-sketch-box, .sl-fbd-box, .sl-graph-box { min-width: 0; min-height: 0; display: flex; justify-content: center; }
 .sl-readouts { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: flex-end; }
 .sl-readout { display: flex; flex-direction: column; min-width: 92px; }
 .sl-readout-label { font-size: 12px; color: var(--text-dim); }

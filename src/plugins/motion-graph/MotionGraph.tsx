@@ -3,6 +3,7 @@ import { useAppPick } from "../../store/appStore";
 import { savePluginFile } from "../host";
 import { canvasToPng } from "../png";
 import { formatNumber } from "../numbers";
+import DecimalInput from "../shared/DecimalInput";
 import {
   DEFAULT_JOURNEY,
   DEFAULT_MOTION,
@@ -63,22 +64,7 @@ function NumberField({
         <button className="small" onClick={() => onChange(clamp(value - step))} aria-label={`Decrease ${label}`}>
           −
         </button>
-        <input
-          type="number"
-          inputMode="decimal"
-          value={value}
-          min={min}
-          max={max}
-          step={step}
-          onChange={(e) => {
-            const n = parseFloat(e.target.value);
-            if (Number.isFinite(n)) onChange(n);
-          }}
-          onBlur={(e) => {
-            const n = parseFloat(e.target.value);
-            onChange(Number.isFinite(n) ? clamp(n) : min);
-          }}
-        />
+        <DecimalInput label={suffix ? `${label} (${suffix})` : label} value={value} min={min} max={max} decimals={2} onChange={onChange} />
         <button className="small" onClick={() => onChange(clamp(value + step))} aria-label={`Increase ${label}`}>
           +
         </button>
@@ -206,23 +192,10 @@ export default function MotionGraph() {
                 <tr key={i}>
                   <td className="muted">{i + 1}</td>
                   <td>
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step={0.5}
-                      value={s.seconds}
-                      onChange={(e) => setStage(i, { seconds: Math.max(0, Number(e.target.value) || 0) })}
-                    />
+                    <DecimalInput label={`Stage ${i + 1}: lasts, in s`} value={s.seconds} min={0} max={10000} decimals={2} onChange={(n) => setStage(i, { seconds: n })} />
                   </td>
                   <td>
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      step={1}
-                      value={s.endVelocity}
-                      onChange={(e) => setStage(i, { endVelocity: Number(e.target.value) || 0 })}
-                    />
+                    <DecimalInput label={`Stage ${i + 1}: ends at, in m·s⁻¹`} value={s.endVelocity} min={-10000} max={10000} decimals={2} onChange={(n) => setStage(i, { endVelocity: n })} />
                   </td>
                   <td>
                     <button className="small icon-only danger" title="Remove this stage" aria-label="Remove this stage" onClick={() => removeStage(i)}>

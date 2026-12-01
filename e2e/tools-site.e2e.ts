@@ -1,8 +1,9 @@
 import { Page, expect, test as base } from "@playwright/test";
 import { ALL_TOOLS } from "./fixtures";
 
-// The tools website (`npm run build:tools`): the tools on their own, each at
-// an address of its own, with nothing from the class pages around them.
+// The tools website (`npm run build:tools`): the tools on their own, grouped
+// on the front page, each at an address of its own, with nothing from the
+// class pages around them, in St Benedict's navy and gold.
 
 const SITE = "http://localhost:4174/";
 /** The tools that need a class's records stay in the desktop app. */
@@ -23,30 +24,86 @@ const test = base.extend({
 
 const title = (page: Page) => page.locator(".top-bar-title");
 const hash = (page: Page) => page.evaluate(() => location.hash);
+const tools = (page: Page) => page.locator(".site-tool");
 
 test("lists every tool that needs no class data, and nothing of the class pages", async ({ page }) => {
   await page.goto(SITE);
-  await expect(page.locator(".tool-card")).toHaveCount(WEB_TOOLS.length);
-  await expect(page.locator(".tool-card", { hasText: "dashboards" })).toHaveCount(0);
-  await expect(page.locator(".tool-card", { hasText: "Parent reports" })).toHaveCount(0);
+  await expect(tools(page)).toHaveCount(WEB_TOOLS.length);
+  await expect(tools(page).filter({ hasText: "dashboards" })).toHaveCount(0);
+  await expect(tools(page).filter({ hasText: "Parent reports" })).toHaveCount(0);
   await expect(page.locator(".nav-rail")).toHaveCount(0);
   await expect(page.locator(".demo-banner")).toHaveCount(0);
   await expect(page).toHaveTitle("ClassKernel tools");
 });
 
-test("every tool opens at its own address", async ({ page }) => {
+test("the front page groups the tools: Classroom, Assessment tools, Physics, Chemistry", async ({ page }) => {
   await page.goto(SITE);
-  const names = await page.locator(".tool-card b").allInnerTexts();
-  for (const [i, name] of names.entries()) {
-    await page.locator(".tool-card").nth(i).click();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Classroom", "Assessment tools", "Physics", "Chemistry"]);
+  const group = (name: string) => page.getByRole("region", { name }).locator(".site-tool-name");
+  await expect(group("Classroom")).toHaveText(["Test timer", "Clock", "Stopwatch", "Class noise meter"]);
+  await expect(group("Assessment tools")).toHaveText(["Graph paper generator", "Practical graph plotter", "Motion graph builder"]);
+  await expect(group("Physics")).toContainText(["Block on a slope", "Collisions and impulse", "Generator", "Circuit builder"]);
+  await expect(group("Chemistry")).toContainText(["Chemistry reference", "Reaction rates", "Titration simulator", "Galvanic cell animator"]);
+  // Every tool is in view at once on a classroom screen.
+  for (const row of await tools(page).all()) await expect(row).toBeInViewport();
+});
+
+test("the site is in St Benedict's navy and gold, whatever this browser chose for the app", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("classkernel.palette", "green"));
+  await page.goto(SITE);
+  expect(await page.evaluate(() => document.documentElement.dataset.palette)).toBe("navy");
+  await expect(page.locator(".site-bar")).toHaveCSS("background-color", "rgb(50, 50, 118)");
+  await expect(page.locator(".site-bar")).toHaveCSS("border-bottom-color", "rgb(209, 173, 83)");
+  // The app's own choice is left as it was.
+  expect(await page.evaluate(() => localStorage.getItem("classkernel.palette"))).toBe("green");
+});
+
+test("every tool opens at its own address, under its group's name, and Back returns to it", async ({ page }) => {
+  await page.goto(SITE);
+  const ids = await tools(page).evaluateAll((rows) => rows.map((r) => r.getAttribute("data-tool")));
+  expect([...ids].sort()).toEqual([...WEB_TOOLS].sort());
+  for (const id of ids) {
+    const row = page.locator(`.site-tool[data-tool="${id}"]`);
+    const name = await row.locator(".site-tool-name").innerText();
+    const group = await row.locator("xpath=ancestor::section").locator("h2").innerText();
+    await row.click();
     await expect(title(page)).toHaveText(name);
-    expect(await hash(page)).toBe(`#/${WEB_TOOLS[i]}`);
+    await expect(page.locator(".site-overline")).toHaveText(group, { ignoreCase: true });
+    expect(await hash(page)).toBe(`#/${id}`);
     await expect(page.locator(".plugin-loading")).toHaveCount(0);
     await expect(page.getByText("stopped working")).toHaveCount(0);
     await page.getByRole("button", { name: "Back to all tools" }).click();
-    await expect(page.locator(".tool-card")).toHaveCount(WEB_TOOLS.length);
+    await expect(tools(page)).toHaveCount(WEB_TOOLS.length);
     expect(await hash(page)).toBe("");
+    // Back on the front page beside the tool just closed.
+    await expect(row).toBeFocused();
   }
+});
+
+test("finds a tool by its topic: Enter opens the only match, Escape shows them all again", async ({ page }) => {
+  await page.goto(SITE);
+  const search = page.getByRole("searchbox", { name: "Find a tool" });
+  await expect(search).toBeVisible();
+  await page.keyboard.press("/");
+  await expect(search).toBeFocused();
+  await search.fill("Nernst");
+  await expect(tools(page)).toHaveCount(1);
+  await expect(tools(page)).toHaveText(/Galvanic cell animator/);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Chemistry"]);
+  await search.press("Escape");
+  await expect(tools(page)).toHaveCount(WEB_TOOLS.length);
+  await search.fill("momentum");
+  await expect(tools(page).filter({ hasText: "Collisions and impulse" })).toHaveCount(1);
+  await search.fill("no such topic");
+  await expect(tools(page)).toHaveCount(0);
+  await expect(page.getByText("No tool matches")).toBeVisible();
+  await page.getByRole("button", { name: "show all the tools" }).click();
+  await expect(tools(page)).toHaveCount(WEB_TOOLS.length);
+  await search.fill("pH");
+  await search.fill("titration");
+  await search.press("Enter");
+  await expect(title(page)).toHaveText("Titration simulator");
+  expect(await hash(page)).toBe("#/titration");
 });
 
 test("a tool's address opens it directly, and Back and Forward move between the list and the tool", async ({ page }) => {
@@ -71,9 +128,9 @@ test("arriving by a tool's address adds nothing to the history: Back leaves the 
 
 test("an address that names no tool, or a desktop-only one, shows the list", async ({ page }) => {
   await page.goto(`${SITE}#/class-dashboards`);
-  await expect(page.locator(".tool-card")).toHaveCount(WEB_TOOLS.length);
+  await expect(tools(page)).toHaveCount(WEB_TOOLS.length);
   await page.goto(`${SITE}#/no-such-tool`);
-  await expect(page.locator(".tool-card")).toHaveCount(WEB_TOOLS.length);
+  await expect(tools(page)).toHaveCount(WEB_TOOLS.length);
 });
 
 test("the test timer's presets are remembered by the browser", async ({ page }) => {

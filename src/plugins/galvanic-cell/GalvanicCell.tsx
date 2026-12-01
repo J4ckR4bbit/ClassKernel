@@ -3,6 +3,7 @@ import { useAppPick } from "../../store/appStore";
 import { savePluginFile } from "../host";
 import { canvasToPng } from "../png";
 import { formatNumber, formatSigFigs } from "../numbers";
+import DecimalInput from "../shared/DecimalInput";
 import { enterFullscreen, restoreWindow } from "../../lib/teachingWindow";
 import Icon from "../../components/Icon";
 import Segmented from "../../components/Segmented";
@@ -70,19 +71,7 @@ function AmountField({
       <div className="gc-amount-head">
         <span className="gc-amount-label">{label}</span>
         <span className="gc-amount-value">
-          <input
-            type="number"
-            inputMode="decimal"
-            aria-label={`${label} in ${unit}`}
-            value={value}
-            min={gas ? 1 : 0.0001}
-            max={gas ? 300 : 2}
-            step="any"
-            onChange={(e) => {
-              const n = parseFloat(e.target.value);
-              if (Number.isFinite(n) && n > 0) onChange(Math.min(gas ? 300 : 2, n));
-            }}
-          />
+          <DecimalInput label={`${label} in ${unit}`} value={value} min={gas ? 1 : 0.0001} max={gas ? 300 : 2} decimals={6} onChange={onChange} />
           <span className="muted">{unit}</span>
         </span>
       </div>

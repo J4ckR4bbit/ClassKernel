@@ -126,6 +126,8 @@ export default function ClockView() {
 
   const now = useNow(250);
   const appZone = currentTimeZone();
+  // The tools website has no Settings: the zone it follows is the device's own.
+  const ownZoneName = import.meta.env.MODE === "tools" ? "This device's time zone" : "App time zone";
   const zone = opts.zone || appZone;
   const parts = clockParts(now, zone);
   const digital = digitalText(parts, opts);
@@ -155,7 +157,7 @@ export default function ClockView() {
         <label className="clock-zone">
           Time zone
           <select value={opts.zone} onChange={(e) => set({ zone: e.target.value })}>
-            <option value="">App time zone ({zoneCity(appZone)})</option>
+            <option value="">{`${ownZoneName} (${zoneCity(appZone)})`}</option>
             {zones.map((z) => (
               <option key={z} value={z}>
                 {z.replace(/_/g, " ")}

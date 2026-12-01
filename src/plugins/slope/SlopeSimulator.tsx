@@ -584,7 +584,10 @@ export default function SlopeSimulator() {
           <>
             <div className="panel sl-graph-panel">
               <h3>Velocity–time graph</h3>
-              <canvas ref={graphRef} className="sl-graph" role="img" aria-label="The block's velocity against time, up the slope positive" />
+              {/* In a box of its own, so the canvas is sized to the panel's inside, not across its padding. */}
+              <div className="sl-graph-box">
+                <canvas ref={graphRef} className="sl-graph" role="img" aria-label="The block's velocity against time, up the slope positive" />
+              </div>
             </div>
             <div className="panel sl-memo">
               {q ? (
