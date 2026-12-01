@@ -195,6 +195,16 @@ export const PLUGINS: PluginManifest[] = [
     load: () => import("./generator/GeneratorView").then((m) => m.default),
   },
   {
+    id: "induction",
+    name: "Electromagnetic induction",
+    tagline: "Magnets and coils: when a current is induced, which way, and how big.",
+    description:
+      "The G12 induction practicals on the board, in three tabs. Magnet and coil: drag a bar magnet in and out of a 150- or 300-turn coil joined to a centre-zero galvanometer, or let the buttons push it in, pull it out or hold it still, slowly or fast, with the N- or S-pole facing the coil and a stronger magnet to compare; every action is logged with the needle's deflection, the induced poles at the coil's ends show Lenz's law, and the emf is drawn against time. Drop through a coil: a magnet dropped N-pole down through coils of 200, 400 and 800 turns, the voltage sensor's trace with its two peaks of opposite sign (the second larger), three trials per coil into the results table with their average, and the average peak emf plotted against N — with Parts 2 and 3 (a stronger magnet, a higher drop) and a warning when the test stops being fair. Mutual induction: two coils on a soft-iron ring, the primary on DC with a switch or on (slowed) AC, the secondary on a galvanometer, with the primary current and the secondary emf drawn against time. The memo explains each observation with Faraday's and Lenz's laws. Question mode hides the numbers and explanations but leaves what the class can see; Show to class fills the screen. Saves the pictures and graphs as 300 dpi PNGs; nothing is saved to your data.",
+    icon: "electric_meter",
+    group: "physics",
+    load: () => import("./induction/InductionView").then((m) => m.default),
+  },
+  {
     id: "circuit-builder",
     name: "Circuit builder",
     tagline: "Build an exam-style circuit, switch it on and read the meters.",

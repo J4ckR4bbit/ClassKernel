@@ -15,6 +15,8 @@ describe("finding a tool on the front page", () => {
     expect(ids("momentum")).toContain("collisions");
     expect(ids("periodic table")).toContain("chemistry-reference");
     expect(ids("too loud")).toEqual(["noise-meter"]);
+    expect(ids("Lenz")).toContain("induction");
+    expect(ids("galvanometer")).toContain("induction");
   });
 
   it("needs every word, in any order and any case", () => {

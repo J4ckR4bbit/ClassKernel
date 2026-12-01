@@ -21,6 +21,7 @@ as you need. Switch any of them on under [Settings → Tools](10-settings.md#too
 | [Block on a slope](#block-on-a-slope) | Will it slide? A slope question run, with its free-body diagrams. |
 | [Collisions and impulse](#collisions-and-impulse) | Two trolleys collide: momentum, kinetic energy and the impulse. |
 | [Generator](#generator) | Turn the coil; Φ, ΔΦ/Δt and the emf are drawn against time. |
+| [Electromagnetic induction](#electromagnetic-induction) | A magnet in a coil, dropped through coils, and two coils on an iron ring. |
 | [Circuit builder](#circuit-builder) | Build an exam-style circuit, run it and read the meters. |
 | [Photoelectric effect and spectra](#photoelectric-effect-and-spectra) | Photons in, photoelectrons out; hydrogen's energy levels and line spectrum. |
 | [Reaction rates](#reaction-rates) | Collision theory in a beaker, with the Maxwell–Boltzmann curve. |
@@ -315,6 +316,56 @@ the commutator do.
 The SAG examines these relationships **qualitatively**; the numbers are there to compare runs. **Save the
 generator…** and **Save the graphs…** save black-and-white 300 dpi PNGs; **Show to class** puts the generator and the
 graphs side by side across the screen. The set-up is remembered on this computer; nothing is saved to your data.
+
+## Electromagnetic induction
+
+The G12 induction practicals — EM-04, EM-05 (the formal assessment) and EM-06 — on the board, in three tabs. The
+memo explains each observation with Faraday's and Lenz's laws in the SAG's words.
+
+**Magnet & coil** (EM-04)
+
+- A bar magnet and a 150-turn coil joined to a **centre-zero galvanometer**. **Drag the magnet** in and out of the coil,
+  or let the buttons move it at a steady speed: **Push it in**, **Pull it out**, **Hold it still** — **slowly** or
+  **fast**.
+- Change one thing at a time: the **N-pole** or the **S-pole facing the coil**, **the stronger magnet**, or **the coil
+  with more turns** (300).
+- Each button press is logged in a table like the book's: the action, which way the needle went (left or right) and
+  how far (small, medium, large), and the largest emf. While a current flows, the **induced poles** appear at the
+  coil's ends — the end facing the magnet repels it as it comes in and attracts it as it leaves — and the notes say
+  why, for the last action.
+- Under the picture, the emf against time over the last 5 s, and the magnet's speed, the flux linkage NΦ and the emf.
+
+**Drop** (EM-05)
+
+- A magnet dropped N-pole down through a coil on a stand, with a voltage sensor sampling 1 000 times a second. Choose
+  **200, 400 or 800 turns**, the **magnet** (the weaker, the usual or the stronger one) and the **drop height** above
+  the coil (0 to 30 cm; *just above the coil* for the formal part). **Drop it** — in **slow motion** if you like — and
+  the trace draws its two peaks of opposite sign, the second larger, with both marked. The last drop stays dashed
+  behind the next.
+- **Record the first peak** puts it into the results table: three trials per coil, and their average. No two drops are
+  quite the same (the hand lets go a few millimetres higher or lower), so the trials scatter a little, as at the
+  bench. If the magnet or the height changes between trials, a warning says the test is no longer fair.
+- **Average peak emf against N** is plotted as the trials come in, with the straight line through the origin and its
+  gradient. The analysis answers the book's questions: why two peaks, why the second is larger, what the graph shows,
+  what Parts 2 (a stronger magnet) and 3 (a higher drop) show, and the variables.
+- The model gives about 0,33 V, 0,66 V and 1,32 V for 200, 400 and 800 turns — close to the book's sample data — and
+  the magnet falls freely (the magnetic braking on it is far smaller than its weight).
+
+**Mutual** (EM-06)
+
+- Two coils on a **soft-iron ring**. The primary is on a **DC supply with a switch** — tap the switch in the picture,
+  or use **Close the switch**, **Hold it closed** and **Open the switch** — or on an **AC supply**, slowed to 0,2–2 Hz
+  so the needle can follow it. The secondary is on a galvanometer.
+- Arrows round the ring show the flux, darker as the current grows. Closing the switch kicks the needle one way;
+  holding it closed, nothing; opening it, a bigger kick the other way (the current collapses faster than it grew); AC,
+  a needle that never stops. The primary current and the secondary emf are drawn against time, and each action is
+  logged with its explanation.
+
+**Question mode** hides the numbers, the induced poles and the explanations but leaves the needle and the traces, for
+the class to observe and explain. **Show to class** fills the screen with the picture, the graph and the buttons that
+matter. **Save the picture…**, **Save the graph…** and, for the drop, **Save the results graph…** save black-and-white
+300 dpi PNGs. The set-up is remembered on this computer; the logs and trials last until the app closes; nothing is
+saved to your data.
 
 ## Circuit builder
 

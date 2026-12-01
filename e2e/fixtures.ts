@@ -76,6 +76,7 @@ export const ALL_TOOLS = [
   "slope-simulator",
   "collisions",
   "generator",
+  "induction",
   "circuit-builder",
   "photoelectric",
   "chemistry-reference",

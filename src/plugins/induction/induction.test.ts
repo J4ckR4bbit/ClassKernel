@@ -1,0 +1,176 @@
+import { describe, expect, it } from "vitest";
+import {
+  DROP_TURNS,
+  MAGNETS,
+  PUSH_COILS,
+  PUSH_FAR,
+  RING,
+  acCurrent,
+  dcCurrent,
+  dcCurrentRate,
+  dropRun,
+  emfAt,
+  fairTest,
+  gradientThroughOrigin,
+  linkShape,
+  linkSlope,
+  linkage,
+  magnetById,
+  movePosition,
+  nearEndPole,
+  secondaryEmf,
+  trialSetup,
+  trialTable,
+} from "./induction";
+
+const coil = PUSH_COILS[0];
+
+describe("the flux linkage of a magnet on the coil's axis", () => {
+  it("is greatest with the magnet in the middle, symmetrical, and next to nothing far away", () => {
+    expect(linkShape(0, coil)).toBeGreaterThan(linkShape(0.03, coil));
+    expect(linkShape(0.05, coil)).toBeCloseTo(linkShape(-0.05, coil), 12);
+    expect(linkShape(1, coil)).toBeLessThan(0.002);
+    expect(linkShape(0, coil)).toBeLessThan(2);
+  });
+
+  it("its slope is the derivative of the shape", () => {
+    for (const z of [-0.2, -0.05, 0.01, 0.07]) {
+      const h = 1e-6;
+      expect(linkSlope(z, coil)).toBeCloseTo((linkShape(z + h, coil) - linkShape(z - h, coil)) / (2 * h), 5);
+    }
+  });
+
+  it("is proportional to N and to the magnet's strength", () => {
+    expect(linkage(0.02, 3, PUSH_COILS[1])).toBeCloseTo(2 * linkage(0.02, 3, coil), 15);
+    expect(linkage(0.02, 6, coil)).toBeCloseTo(2 * linkage(0.02, 3, coil), 15);
+  });
+});
+
+describe("EM-04: pushing and pulling the magnet", () => {
+  it("no motion, no emf", () => {
+    expect(emfAt(-0.1, 0, 3, coil)).toBeCloseTo(0, 15);
+  });
+
+  it("pushing in and pulling out give opposite emfs; the S-pole reverses it too", () => {
+    // The magnet waits on the left (negative z), N-pole pointing right at the coil (+ moment).
+    const pushIn = emfAt(-0.08, 0.5, 3, coil);
+    const pullOut = emfAt(-0.08, -0.5, 3, coil);
+    const sPushIn = emfAt(-0.08, 0.5, -3, coil);
+    expect(Math.sign(pushIn)).toBe(-Math.sign(pullOut));
+    expect(sPushIn).toBeCloseTo(-pushIn, 15);
+  });
+
+  it("faster, stronger or more turns: a bigger emf, in proportion", () => {
+    const base = emfAt(-0.08, 0.5, 3, coil);
+    expect(emfAt(-0.08, 1, 3, coil)).toBeCloseTo(2 * base, 15);
+    expect(emfAt(-0.08, 0.5, 6, coil)).toBeCloseTo(2 * base, 15);
+    expect(emfAt(-0.08, 0.5, 3, PUSH_COILS[1])).toBeCloseTo(2 * base, 15);
+  });
+
+  it("a scripted push starts and ends at rest, in from far out", () => {
+    expect(movePosition("push", "slow", 0, -PUSH_FAR)).toBeCloseTo(-PUSH_FAR, 12);
+    expect(movePosition("push", "slow", 5, -PUSH_FAR)).toBeCloseTo(0, 12);
+    expect(movePosition("pull", "fast", 5, 0)).toBeCloseTo(-PUSH_FAR, 12);
+    expect(movePosition("hold", "fast", 1, -0.1)).toBe(-0.1);
+  });
+
+  it("Lenz: an increasing linkage makes the near end repel", () => {
+    expect(nearEndPole(1)).toBe("N");
+    expect(nearEndPole(-1)).toBe("S");
+    expect(nearEndPole(0)).toBeNull();
+  });
+});
+
+describe("EM-05: a magnet dropped through a coil", () => {
+  const setup = { turns: 200, moment: magnetById("standard").moment, height: 0.005 };
+  const run = dropRun(setup);
+
+  it("gives two peaks of opposite sign, the second larger as the magnet speeds up", () => {
+    expect(Math.sign(run.first.emf)).toBe(-Math.sign(run.second.emf));
+    expect(Math.abs(run.second.emf)).toBeGreaterThan(Math.abs(run.first.emf));
+    expect(run.first.t).toBeLessThan(run.middle);
+    expect(run.second.t).toBeGreaterThan(run.middle);
+    // Through zero as the magnet passes the middle: the linkage is at its greatest.
+    const mid = run.samples.reduce((b, s) => (Math.abs(s.t - run.middle) < Math.abs(b.t - run.middle) ? s : b));
+    expect(Math.abs(mid.emf)).toBeLessThan(0.02);
+  });
+
+  it("the 200-turn coil's first peak is about 0,3 V, as the practical book's data", () => {
+    expect(Math.abs(run.first.emf)).toBeGreaterThan(0.25);
+    expect(Math.abs(run.first.emf)).toBeLessThan(0.36);
+  });
+
+  it("the peak emf is directly proportional to N", () => {
+    const peaks = DROP_TURNS.map((turns) => Math.abs(dropRun({ ...setup, turns }).first.emf));
+    expect(peaks[1]).toBeCloseTo(2 * peaks[0], 9);
+    expect(peaks[2]).toBeCloseTo(4 * peaks[0], 9);
+  });
+
+  it("a stronger magnet, or a higher drop, gives a bigger peak", () => {
+    const strong = dropRun({ ...setup, moment: magnetById("strong").moment });
+    const higher = dropRun({ ...setup, height: 0.2 });
+    expect(Math.abs(strong.first.emf)).toBeGreaterThan(Math.abs(run.first.emf));
+    expect(Math.abs(higher.first.emf)).toBeGreaterThan(Math.abs(run.first.emf));
+    expect(MAGNETS.map((m) => m.id)).toEqual(["weak", "standard", "strong"]);
+  });
+
+  it("repeat drops differ a little, never by much", () => {
+    const a = Math.abs(dropRun(trialSetup(setup, 1)).first.emf);
+    const b = Math.abs(dropRun(trialSetup(setup, -1)).first.emf);
+    expect(a).not.toBeCloseTo(b, 4);
+    expect(Math.abs(a - b) / Math.abs(run.first.emf)).toBeLessThan(0.1);
+  });
+
+  it("tables the trials by coil, averages them, and spots an unfair test", () => {
+    const t = (turns: number, peak: number, magnetId = "standard", height = 0.005) => ({ turns, peak, magnetId, height });
+    const trials = [t(200, 0.3), t(200, 0.32), t(400, 0.61)];
+    const rows = trialTable(trials);
+    expect(rows.map((r) => r.turns)).toEqual([200, 400, 800]);
+    expect(rows[0].average).toBeCloseTo(0.31, 12);
+    expect(rows[2].average).toBeNull();
+    expect(fairTest(trials)).toBe(true);
+    expect(fairTest([...trials, t(800, 1.3, "strong")])).toBe(false);
+    expect(fairTest([...trials, t(800, 1.3, "standard", 0.1)])).toBe(false);
+  });
+
+  it("the book's exam data lie on a line through the origin", () => {
+    const m = gradientThroughOrigin([
+      [200, 0.31],
+      [400, 0.62],
+      [600, 0.95],
+      [800, 1.24],
+    ])!;
+    expect(m * 1000).toBeCloseTo(1.556, 2);
+    expect(gradientThroughOrigin([])).toBeNull();
+  });
+});
+
+describe("EM-06: mutual induction", () => {
+  it("closing the switch: the current grows to its steady value, and the emf dies away while it is held", () => {
+    expect(dcCurrent(true, 0, 0)).toBe(0);
+    expect(dcCurrent(true, 10, 0)).toBeCloseTo(RING.current, 9);
+    expect(secondaryEmf(dcCurrentRate(true, 10, 0))).toBeCloseTo(0, 9);
+  });
+
+  it("opening it gives a bigger kick the other way: the current collapses faster", () => {
+    const on = secondaryEmf(dcCurrentRate(true, 0, 0));
+    const off = secondaryEmf(dcCurrentRate(false, 0, RING.current));
+    expect(Math.sign(on)).toBe(-Math.sign(off));
+    expect(Math.abs(off)).toBeGreaterThan(Math.abs(on));
+  });
+
+  it("AC keeps changing, so the secondary's emf never stops", () => {
+    expect(acCurrent(0)).toBeCloseTo(0, 12);
+    expect(acCurrent(0.25 / RING.frequency)).toBeCloseTo(RING.current, 12);
+  });
+});
+
+describe("the readings", () => {
+  it("write a reading that rounds to zero without a minus sign", async () => {
+    const { mV, volts } = await import("./drawing");
+    expect(volts(-0.001)).toBe("0,00 V");
+    expect(volts(-0.25)).toBe("−0,25 V");
+    expect(mV(-0.0002)).toBe("0 mV");
+    expect(mV(-0.038)).toBe("−38 mV");
+  });
+});
