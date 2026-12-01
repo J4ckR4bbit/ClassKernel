@@ -170,6 +170,17 @@ export default function PracticalGraph() {
     setStatus("");
   };
 
+  // The example's labels go only where none are typed yet.
+  const loadExample = () => {
+    setRows([...EXAMPLE.rows, { x: "", y: "" }]);
+    setV((prev) => {
+      const next = { ...prev };
+      for (const [key, text] of Object.entries(EXAMPLE.labels) as Array<[keyof typeof EXAMPLE.labels, string]>) if (!next[key].trim()) next[key] = text;
+      return next;
+    });
+    setStatus("An example: Ohm's law. Clear it, or type over it.");
+  };
+
   const gradientUnitText = gradientUnit(v.yUnit, v.xUnit);
 
   return (
