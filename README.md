@@ -14,7 +14,7 @@ a folder for your data — ideally inside OneDrive or Google Drive, so it's back
 
 Once installed, it updates itself when you ask: **Settings → General → Updates → Check for updates**.
 
-The teaching tools (timer, clock, graph makers, block on a slope, collisions, generator, electromagnetic induction, circuit builder, photoelectric effect, reaction rates, galvanic and electrolytic cells, periodic table…) also open in any browser, with nothing
+The teaching tools (timer, clock, graph makers, block on a slope, collisions, generator, electromagnetic induction, circuit builder, photoelectric effect, reaction rates, chemical equilibrium, galvanic and electrolytic cells, periodic table…) also open in any browser, with nothing
 to install, grouped under Classroom, Assessment tools, Physics and Chemistry: **[ClassKernel tools](https://j4ckr4bbit.github.io/ClassKernel/)**.
 
 ## What it does
@@ -56,6 +56,7 @@ the light colours.
 | **Circuit builder** | Exam-style circuits (IEC symbols) built on a grid and run: the meters read, the lamps glow with their power, the current moves; saved as a 300 dpi PNG for a paper. |
 | **Photoelectric effect and spectra** | Light on a metal in a photocell: photons in, photoelectrons out (or none below f₀), the Eₖ(max)–f graph and the memo with the data sheet's constants; hydrogen's energy levels and line spectrum, and the discharge tubes' fingerprints. |
 | **Reaction rates** | Collision theory in a beaker: acid particles hit a metal, effective only with Eₖ ≥ Eₐ and the right orientation; temperature, concentration, surface area and a catalyst, with the Maxwell–Boltzmann curve and the gas formed against time. |
+| **Chemical equilibrium** | The water-transfer and snowball models of a dynamic equilibrium with their graphs; N₂O₄ ⇌ 2NO₂ in a sealed tube (hot and ice water) and a syringe (pushed in, pulled out), with the molecules, concentration–time and rate–time graphs, Kc and Qc; cobalt chloride's seven tubes (heat, cold, water, HCl, AgNO₃) with the results table and why. |
 | **Chemistry reference** | The periodic table, colour-coded and tap-for-details (shell and Aufbau diagrams, configurations, ionisation energies…), common substances with their structures, bond enthalpies and polarity, the polyatomic ions with Lewis diagrams, a quiz, the data sheet's tables and an equation balancer. |
 | **Titration simulator** | A burette, a flask, the usual acids, bases and indicators, and the pH curve as the titrant runs in. |
 | **Galvanic cell animator** | An animated galvanic cell: electrons, ions, the salt bridge and a voltmeter that follows the Nernst equation, with the memo under it. |

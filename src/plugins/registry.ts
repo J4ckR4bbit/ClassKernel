@@ -245,6 +245,16 @@ export const PLUGINS: PluginManifest[] = [
     load: () => import("./reaction-rates/ReactionRates").then((m) => m.default),
   },
   {
+    id: "equilibrium",
+    name: "Chemical equilibrium",
+    tagline: "A dynamic equilibrium modelled, NO₂ ⇌ N₂O₄ heated and squeezed, and cobalt chloride's colours.",
+    description:
+      "The G12 equilibrium practicals on the board, in three tabs. Models: the water-transfer model (a wide tube from beaker A, a narrow one from B, or both the same) and the snowball fight, transfer by transfer or round by round, with the book's table filled in and two graphs — the amounts on each side, levelling off, and the amount moved each way, meeting — and what they show about a dynamic equilibrium. NO₂ ⇌ N₂O₄: a sealed tube beside its control, into hot water, ice water and back, or a sealed syringe with the plunger pushed in and pulled out; the brown colour follows [NO₂], a close-up shows the molecules, and concentration–time and rate–time graphs are drawn as it happens, with Kc, Qc and the Le Chatelier explanation of each change (including why the squeezed gas darkens first). Cobalt chloride: seven tubes in a rack — the control, hot water, ice water, water, concentrated HCl, silver nitrate, and a tube cooled then warmed again — each easing to its new colour, with the results table, the reaction favoured and why. Worked from the equilibrium constants, so only temperature changes Kc. Question mode hides the numbers and explanations but leaves what the class can see; Show to class fills the screen. Saves the pictures and graphs as 300 dpi PNGs; nothing is saved to your data.",
+    icon: "balance",
+    group: "chemistry",
+    load: () => import("./equilibrium/EquilibriumView").then((m) => m.default),
+  },
+  {
     id: "titration",
     name: "Titration simulator",
     tagline: "A burette, a flask, an indicator, and the pH curve as you go.",

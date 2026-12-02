@@ -567,6 +567,67 @@ test.describe("reaction rates", () => {
   });
 });
 
+test.describe("chemical equilibrium", () => {
+  test.beforeEach(async ({ page }) => {
+    await enableTools(page, ["equilibrium"]);
+    await openTool(page, "Chemical equilibrium");
+  });
+
+  test("the water-transfer model levels off with unequal volumes; the snowball fight keeps every snowball", async ({ page }) => {
+    await page.getByRole("button", { name: "Transfer once" }).click();
+    const row = (name: string) => page.locator(".eq-table tr", { hasText: name }).locator("td");
+    await expect(row("Volume in A")).toContainText(["800", "600"]);
+    await page.getByRole("button", { name: "Up to 15" }).click();
+    await expect(row("Volume in A").last()).toHaveText("229");
+    await expect(row("Volume in B").last()).toHaveText("571");
+    await expect(page.locator(".sim-notes")).toContainText("equilibrium does not mean equal amounts");
+    await page.getByLabel("Both tubes the same width").check();
+    await page.getByRole("button", { name: "Up to 15" }).click();
+    await expect(row("Volume in A").last()).toHaveText("400");
+    await page.getByRole("button", { name: "Snowball fight" }).click();
+    await page.getByRole("button", { name: "Up to 6" }).click();
+    const reactants = (await row("reactant side").allTextContents()).map(Number);
+    const products = (await row("product side").allTextContents()).map(Number);
+    expect(reactants).toHaveLength(7);
+    reactants.forEach((r, i) => expect(r + products[i]).toBe(60));
+  });
+
+  test("NO₂: hot water darkens it, Kc rises; the syringe squeezed darkens, then settles back part way", async ({ page }) => {
+    await page.getByRole("button", { name: "NO₂ ⇌ N₂O₄" }).click();
+    const readout = (label: string) => page.locator(".sim-readout", { hasText: label }).locator(".sim-readout-value");
+    await expect(readout("[NO₂]")).toHaveText("0,0125 mol·dm⁻³");
+    await expect(readout("Kc")).toHaveText("4,60 × 10⁻³");
+    await page.getByRole("button", { name: "Hot water (80 °C)" }).click();
+    await expect(page.locator(".sim-notes")).toContainText("Heating favours the endothermic reaction");
+    await expect.poll(async () => Number((await readout("[NO₂]").textContent())!.replace(",", ".").split(" ")[0]), { timeout: 8000 }).toBeGreaterThan(0.045);
+    await page.getByRole("button", { name: "Syringe (pressure)" }).click();
+    await page.getByRole("button", { name: "Push the plunger in" }).click();
+    await expect(page.locator(".sim-notes")).toContainText("concentration, not a shift");
+    await expect.poll(async () => Number((await readout("[NO₂]").textContent())!.replace(",", ".").split(" ")[0]), { timeout: 15000 }).toBeLessThan(0.0185);
+    await expect(readout("[NO₂]")).not.toHaveText("0,0125 mol·dm⁻³");
+    await page.getByRole("button", { name: "Question mode" }).click();
+    await expect(readout("Kc")).toHaveText("?");
+  });
+
+  test("cobalt chloride: each tube turns the book's colour, and the table says which reaction was favoured", async ({ page }) => {
+    await page.getByRole("button", { name: "Cobalt chloride" }).click();
+    for (const re of [/^Tube 2/, /^Tube 3/, /^Tube 4/, /^Tube 5/, /^Tube 6/]) await page.getByRole("button", { name: re }).click();
+    const cells = (n: number) => page.locator(".eq-cobalt tbody tr").nth(n - 1).locator("td");
+    await expect(cells(2).nth(2)).toContainText("blue");
+    await expect(cells(3).nth(2)).toContainText("pink");
+    await expect(cells(4).nth(2)).toContainText("pink");
+    await expect(cells(5).nth(2)).toContainText("blue");
+    await expect(cells(5).nth(3)).toContainText("forward");
+    await expect(cells(6).nth(2)).toContainText("pink");
+    await expect(cells(6).nth(3)).toContainText("reverse");
+    await expect(page.locator(".sim-notes")).toContainText("white precipitate");
+    await page.getByRole("button", { name: "Tube 7: cool it in ice water" }).click();
+    await page.getByRole("button", { name: "Tube 7: warm it again" }).click();
+    await expect(cells(7).nth(2)).toHaveText("purple → pink → purple");
+    await expect(page.locator(".sim-notes")).toContainText("reversible");
+  });
+});
+
 test.describe("circuit builder", () => {
   // While building, the canvas shows the whole grid: 24 × 16 steps across its width and height.
   const at = async (page: Page, gx: number, gy: number) => {

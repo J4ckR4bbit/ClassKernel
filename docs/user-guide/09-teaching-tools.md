@@ -28,6 +28,7 @@ as you need. Switch any of them on under [Settings → Tools](10-settings.md#too
 | [Galvanic cell animator](#galvanic-cell-animator) | An animated cell whose reading follows the Nernst equation. |
 | [Electrolytic cell](#electrolytic-cell) | Switch on the supply: what forms at each electrode, and how much. |
 | [Chemistry reference](#chemistry-reference) | The periodic table, with every element's details a tap away. |
+| [Chemical equilibrium](#chemical-equilibrium) | Dynamic equilibrium modelled, NO₂ ⇌ N₂O₄ heated and squeezed, cobalt chloride's colours. |
 | [Titration simulator](#titration-simulator) | A burette, a flask, an indicator and the pH curve. |
 | [Class noise meter](#class-noise-meter) | Warns the class when it's too loud. |
 
@@ -775,6 +776,54 @@ The `syllabus` flag in `src/plugins/chemistry/ions.ts` marks the SAG table as be
   their oxidation numbers, the **atom inventory** the class writes, the mole ratio and the **molar masses**, and the
   **oxidation numbers** in every substance by the school rules.
 - **Question mode** shows the unbalanced equation only until you reveal it.
+
+## Chemical equilibrium
+
+The G12 equilibrium practicals — CE-02, CE-03, CE-04 (the video, run here instead) and CE-05 — on the board, in three
+tabs. Everything is worked from the equilibrium constant, so Le Chatelier's principle falls out of the arithmetic:
+change a concentration and Q no longer equals K; change the temperature and K itself moves; the mixture shifts until
+Q = K again.
+
+**Models** (CE-02)
+
+- **Water transfer**: beaker A starts with 800 cm³ and B is empty. **Transfer once** (or **Up to 15**) moves a wide
+  tube's worth from A to B and a narrow tube's worth from B to A at the same moment; each tube takes a fixed share of
+  what is in its beaker, so the more water, the more moved. The volumes level off — at about 229 cm³ and 571 cm³, not
+  equal — while water still moves both ways in equal amounts. *Both tubes the same width* makes them level off equal.
+- **Snowball fight**: choose the class size; each pupil starts with two snowballs on the reactant side. **Play a
+  round** (or **Up to 6**): each snowball on a side has the same chance of being thrown, so the side with more throws
+  more. The counts level off with a little scatter, still throwing both ways.
+- The book's table fills in as you go, and two graphs are drawn: the amounts on each side, levelling off, and the
+  amount moved each way, meeting. The notes answer the book's questions, with the definition of a dynamic equilibrium.
+
+**NO₂ ⇌ N₂O₄** (CE-03 and CE-04), N₂O₄(g) ⇌ 2NO₂(g), ΔH = +58 kJ·mol⁻¹
+
+- **Sealed tube**: a tube beside its control at 25 °C. **Hot water (80 °C)** darkens it, **Ice water (0 °C)** lightens
+  it, **Back to 25 °C** matches the control again.
+- **Syringe**: sealed at the nozzle. **Push the plunger in** halves the volume: the gas darkens at once (the
+  concentrations double — concentration, not a shift), then lightens as the equilibrium shifts to the side with fewer
+  gas moles, ending darker than it started. **Pull it out** does the opposite.
+- A close-up shows the molecules: brown NO₂ and pale yellow N₂O₄ pairs. Under it, **concentration against time** and
+  **the forward and reverse rates against time**, with each change marked: on heating the forward (endothermic) rate
+  jumps more than the reverse, then they meet again higher; after a sudden squeeze both jump, the reverse more.
+- Readings of the temperature, [NO₂], [N₂O₄], Kc and Qc, with whether Qc is above, below or at Kc, and the Le
+  Chatelier explanation of the last change. Kc is 4,6 × 10⁻³ mol·dm⁻³ at 25 °C and follows ΔH with temperature. The
+  real reaction settles in a fraction of a millisecond; here it is slowed to a few seconds so it can be watched.
+
+**Cobalt chloride** (CE-05), [Co(H₂O)₆]²⁺ (pink) + 4Cl⁻ ⇌ [CoCl₄]²⁻ (blue) + 6H₂O, ΔH > 0
+
+- Seven tubes of the purple mixture in a rack. Tube 1 is the control; the buttons do the book's changes to the others —
+  hot water (70 °C), ice water, 10 drops of water, 5 drops of concentrated HCl, 5 drops of silver nitrate (a white AgCl
+  precipitate forms), and tube 7 cooled in ice water and then warmed again — and each tube eases to its new colour.
+- The results table fills in the colour change and which reaction is favoured, and the notes explain each: heat and
+  cold by the endothermic and exothermic reactions (Kc changes), water as a product, HCl by the common-ion effect,
+  silver nitrate by removing Cl⁻ (Kc unchanged), and tube 7 by reversibility. The added HCl brings its own water, as
+  the real acid does. ΔH's size is illustrative (the book gives only ΔH > 0).
+
+**Question mode** hides the numbers, Kc and Qc, the reactions favoured and the explanations but leaves the colours,
+the counts and the graphs, for the class to explain. **Show to class** fills the screen with the picture, the graphs
+and the buttons that matter. **Save the picture…** and **Save the graphs…** save black-and-white 300 dpi PNGs. The
+choices are remembered on this computer; the results last until the app closes; nothing is saved to your data.
 
 ## Titration simulator
 

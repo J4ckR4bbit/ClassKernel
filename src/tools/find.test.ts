@@ -17,6 +17,8 @@ describe("finding a tool on the front page", () => {
     expect(ids("too loud")).toEqual(["noise-meter"]);
     expect(ids("Lenz")).toContain("induction");
     expect(ids("galvanometer")).toContain("induction");
+    expect(ids("Le Chatelier")).toContain("equilibrium");
+    expect(ids("cobalt")).toContain("equilibrium");
   });
 
   it("needs every word, in any order and any case", () => {
