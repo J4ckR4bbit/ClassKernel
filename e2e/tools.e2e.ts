@@ -299,6 +299,81 @@ test.describe("generator", () => {
   });
 });
 
+test.describe("electromagnetic induction", () => {
+  test.beforeEach(async ({ page }) => {
+    await enableTools(page, ["induction"]);
+    await openTool(page, "Electromagnetic induction");
+  });
+
+  test("magnet and coil: pushing in and pulling out deflect opposite ways, and Lenz explains why", async ({ page }) => {
+    await page.getByRole("button", { name: "Fast", exact: true }).click();
+    await page.getByRole("button", { name: "Push it in" }).click();
+    const rows = page.locator(".em-log tbody tr");
+    await expect(rows).toHaveCount(1, { timeout: 5000 });
+    await expect(rows.nth(0)).toContainText("N-pole pushed into the coil, fast");
+    await expect(rows.nth(0)).toContainText("left");
+    await page.getByRole("button", { name: "Pull it out" }).click();
+    await expect(rows).toHaveCount(2, { timeout: 5000 });
+    await expect(rows.nth(1)).toContainText("right");
+    await expect(page.locator(".sim-notes")).toContainText("attracting the magnet");
+    await page.getByRole("button", { name: "Hold it still" }).click();
+    await expect(rows).toHaveCount(3, { timeout: 5000 });
+    await expect(rows.nth(2)).toContainText("Magnet and coil apart and still");
+    await expect(rows.nth(2)).toContainText("none");
+    // Question mode hides the deflections and the explanation.
+    await page.getByRole("button", { name: "Question mode" }).click();
+    await expect(rows.nth(0).locator("td").nth(1)).toHaveText("?");
+    await expect(page.locator(".sim-notes")).not.toContainText("attracting the magnet");
+  });
+
+  test("drop: three coils, recorded peaks averaged, and the graph against N", async ({ page }) => {
+    await page.getByRole("button", { name: "Drop", exact: true }).click();
+    await page.getByLabel("Slow motion (a tenth of real speed)").uncheck();
+    for (const turns of ["200 turns", "400 turns", "800 turns"]) {
+      await page.getByRole("button", { name: turns }).click();
+      await page.getByRole("button", { name: "Drop it" }).click();
+      await expect(page.getByRole("button", { name: "Record the first peak" })).toBeEnabled({ timeout: 5000 });
+      await page.getByRole("button", { name: "Record the first peak" }).click();
+    }
+    const averages = page.locator(".em-trials tbody tr td:last-child");
+    await expect(averages).toHaveCount(3);
+    const values = (await averages.allTextContents()).map((t) => Number(t.replace(",", ".")));
+    expect(values[0]).toBeGreaterThan(0.25);
+    expect(values[0]).toBeLessThan(0.4);
+    expect(values[1] / values[0]).toBeGreaterThan(1.8);
+    expect(values[2] / values[0]).toBeGreaterThan(3.6);
+    await expect(page.locator(".sim-notes").last()).toContainText("directly proportional to N");
+    // Changing the height mid-way: not a fair test.
+    await page.getByLabel("Drop height above the coil in cm").fill("10");
+    await page.getByRole("button", { name: "Drop it" }).click();
+    await expect(page.getByRole("button", { name: "Record the first peak" })).toBeEnabled({ timeout: 5000 });
+    await page.getByRole("button", { name: "Record the first peak" }).click();
+    await expect(page.locator(".sim-warn")).toContainText("Not a fair test");
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Save the results graph…" }).click();
+    expect((await download).suggestedFilename()).toBe("peak_emf_against_N.png");
+  });
+
+  test("mutual induction: a kick on closing, nothing while held, a bigger kick back on opening", async ({ page }) => {
+    await page.getByRole("button", { name: "Mutual", exact: true }).click();
+    const rows = page.locator(".em-log tbody tr");
+    await page.getByRole("button", { name: "Close the switch" }).click();
+    await expect(rows).toHaveCount(1, { timeout: 5000 });
+    await expect(rows.nth(0)).toContainText("Switch closed");
+    await expect(rows.nth(0)).toContainText("left, small");
+    await page.getByRole("button", { name: "Hold it closed" }).click();
+    await expect(rows).toHaveCount(2, { timeout: 5000 });
+    await expect(rows.nth(1)).toContainText("none");
+    await page.getByRole("button", { name: "Open the switch" }).click();
+    await expect(rows).toHaveCount(3, { timeout: 5000 });
+    await expect(rows.nth(2)).toContainText("right");
+    await expect(page.locator(".sim-notes")).toContainText("the flux dies away faster than it grew");
+    await page.getByRole("button", { name: "AC", exact: true }).click();
+    await expect(rows).toHaveCount(4, { timeout: 6000 });
+    await expect(page.locator(".sim-notes")).toContainText("transformer needs AC");
+  });
+});
+
 test.describe("collisions", () => {
   test.beforeEach(async ({ page }) => {
     await enableTools(page, ["collisions"]);

@@ -1,0 +1,7 @@
+/* The induction tool: the drop's stand and trace side by side, and the tables. */
+.sim-board.em-board-drop:not(.class-view) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; }
+.sim-board.em-board-drop:not(.class-view) .sim-readouts { grid-column: 1 / -1; }
+.em-log, .em-trials { font-size: 13px; }
+.em-num { text-align: right; font-variant-numeric: tabular-nums; }
+.em-trials tr.em-current td { background: var(--warning-container); }
+.em-explain { font-weight: 400; line-height: 1.55; }
