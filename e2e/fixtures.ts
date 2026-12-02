@@ -81,6 +81,7 @@ export const ALL_TOOLS = [
   "photoelectric",
   "chemistry-reference",
   "reaction-rates",
+  "equilibrium",
   "titration",
   "galvanic-cell",
   "electrolytic-cell",

@@ -1,0 +1,7 @@
+/* The equilibrium tool: the cobalt tubes' buttons, and the tables. */
+.eq-actions { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.eq-actions button { justify-content: flex-start; text-align: left; }
+.eq-table { font-size: 13px; }
+.eq-table th { text-align: left; white-space: nowrap; }
+.eq-num { text-align: right; font-variant-numeric: tabular-nums; min-width: 36px; }
+.eq-explain { font-size: 14px; line-height: 1.55; margin: 0; }
