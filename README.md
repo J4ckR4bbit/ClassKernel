@@ -4,7 +4,7 @@ Physical Sciences teaching tools that open in any browser, with **nothing to ins
 simulations to run on the board, each with its memo, graph makers for tests and practicals, an interactive periodic
 table, and classroom timers. Made for St Benedict's College, in its navy and gold.
 
-**[Open ClassKernel Science →](https://kurthilder.github.io/ClassKernel/)**
+**[Open ClassKernel Science →](https://kurthilder.github.io/ClassKernel-Science/)**
 
 ![The front page: the tools under Classroom, Assessment tools, Physics and Chemistry](docs/images/home.png)
 
